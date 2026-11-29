@@ -143,7 +143,7 @@ async function renderPerdasSetor(box, s){
     <div id="pdOrc"></div>
     <div class="card" style="margin-top:12px"><h2>👀 Onde olhar primeiro</h2><ul class="small" style="margin:6px 0 0 18px;line-height:1.6">
       <li><b>${n80} produto(s)</b> fazem 80% da perda do setor.</li>
-      ${top.map(i=>`<li><b>${esc(cap1(i.d))}</b> — ${brl0(i.val)} (${pctBR(i.val/tot,0)} da perda do setor; ${qtBR(i.q)} perdidos)</li>`).join('')}
+      ${top.map(i=>`<li><span class="muted small">${esc(i.c)}</span> <b>${esc(cap1(i.d))}</b> — ${brl0(i.val)} (${pctBR(i.val/tot,0)} da perda do setor; ${qtBR(i.q)} perdidos)</li>`).join('')}
       ${(()=>{ const pe=comPerda.filter(i=>i.e>=10 && i.val>=20 && pEnt(i)!=null).sort((a,b)=>pEnt(b)-pEnt(a)).slice(0,4); return pe.length?`<li>Maior % perdido do que entrou: ${pe.map(i=>`<b>${esc(cap1(i.d))}</b> ${pctBR(pEnt(i),1)} (${qtBR(i.q)} de ${qtBR(i.e)})`).join(' · ')}</li>`:''; })()}
       ${altos.length?`<li>Perdem 30% ou mais do que sai da loja: ${altos.map(i=>`<b>${esc(cap1(i.d))}</b> ${pctBR(saida(i),0)}`).join(' · ')}</li>`:''}
       ${LY?(()=>{ const piores=comPerda.map(i=>({i, d:i.val-((lyMap.get(String(i.c))||{}).val||0)})).filter(x=>x.d>0).sort((a,b)=>b.d-a.d).slice(0,3); const melhores=[...lyMap.values()].map(o=>{ const n=itens.find(i=>String(i.c)===String(o.c)); return {o, d:(n?n.val:0)-o.val}; }).filter(x=>x.d<0).sort((a,b)=>a.d-b.d).slice(0,3);
@@ -378,7 +378,7 @@ async function renderTrocasSetor(box, s){
     <div id="trCal"></div>
     <div class="card" style="margin-top:12px"><h2>👀 Onde olhar primeiro</h2><ul class="small" style="margin:6px 0 0 18px;line-height:1.6">
       <li><b>${n80} produto(s)</b> fazem 80% das trocas do setor.</li>
-      ${its.slice(0,3).map(i=>`<li><b>${esc(cap1(i.d))}</b> — ${brl0(i.tc)} (${pctBR(i.tc/tot,0)} das trocas do setor; ${qtBR(i.q)} un/kg)</li>`).join('')}
+      ${its.slice(0,3).map(i=>`<li><span class="muted small">${esc(i.c)}</span> <b>${esc(cap1(i.d))}</b> — ${brl0(i.tc)} (${pctBR(i.tc/tot,0)} das trocas do setor; ${qtBR(i.q)} un/kg)</li>`).join('')}
       ${its.length>1?`<li>Menor troca: <b>${esc(cap1(its[its.length-1].d))}</b> — ${brl(its[its.length-1].tc)}</li>`:''}
       ${subiu.length?`<li>Mais subiram contra o ano passado: ${subiu.map(x=>`<b>${esc(cap1(x.i.d))}</b> +${brl0(x.d)}`).join(' · ')}</li>`:''}
       ${Object.keys(porDep).length>1?`<li>Por departamento do sistema: ${Object.entries(porDep).sort((x,y)=>y[1]-x[1]).map(([k,v])=>`${esc(cap1(k))} ${brl0(v)}`).join(' · ')}</li>`:''}
