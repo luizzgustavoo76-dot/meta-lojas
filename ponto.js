@@ -180,7 +180,16 @@ function conferirDia(A, dia, NOW, passado){
       add('PERDA: NÃO VOLTOU / BATIDA FALTANDO',n,`última batida ${ptHm(ini)} e não tem a saída: esqueceu de bater? Use ✏️ corrigir para lançar.`,{tipo:'perda'});
     } else {
       const ini=v[v.length-1], agoraTrab=trab+Math.max(0,NOW-ini), trecho=Math.max(0,NOW-ini);
-      const prev=ini+(J-trab); P.st='trab'; P.prev=prev; P.agoraTrab=agoraTrab;
+      let prev=ini+(J-trab);
+      /* ainda não teve intervalo e a jornada passaria de 6h seguidas:
+         - domingo / turno que não cabe almoço → sai com 6h menos 10 min de folga (nunca passa das 6h)
+         - dia normal → previsão já contando as 2h de almoço, e avisa até que horas precisa almoçar */
+      if(!apr && !intervalos.length && prev-ini>PT.cont){
+        const lim=ini+PT.cont-PT.tol;
+        if(dom || FECH-ini < J+PT.almMin){ prev=Math.min(prev, lim); P.prevObs=`sem almoço: 6h menos ${PT.tol} min`; }
+        else { prev=ini+(J-trab)+PT.almMax; P.prevObs=`com 2h de almoço · almoçar até ${ptHm(lim)}`; }
+      }
+      P.st='trab'; P.prev=prev; P.agoraTrab=agoraTrab;
       P.saldoFech = trab+(FECH-ini)-J;
       P.txt=`trabalhando · ${ptH(agoraTrab)} no dia · ${ptH(trecho)} seguidas${!intervalos.length && !apr && J>PT.cont && agoraTrab<J?' · ainda não almoçou':''}`;
       if(apr){
@@ -190,7 +199,7 @@ function conferirDia(A, dia, NOW, passado){
       } else {
         const lim6=ini+PT.cont;
         if(trecho>PT.cont) add('MAIS DE 6h SEM PAUSA',n,`desde ${ptHm(ini)}, já são ${ptH(trecho)} seguidas`);
-        else if(NOW>=lim6-PT.aviso && prev>lim6) add('PERTO DE 6h SEM PAUSA',n,`desde ${ptHm(ini)} — completa 6h às ${ptHm(lim6)}`);
+        else if(NOW>=lim6-PT.aviso && prev>=lim6-PT.tol) add('PERTO DE 6h SEM PAUSA',n,`desde ${ptHm(ini)} — completa 6h às ${ptHm(lim6)}${P.prevObs&&!intervalos.length&&prev<lim6?` · sem almoço: bater a saída até ${ptHm(prev)}`:''}`);
         else if(!intervalos.length && trab===0 && FECH-ini<=PT.cont+15 && ini+240<=NOW+PT.aviso && prev>ini+240)
           add('PAUSA DE 15 MIN',n,`entrou ${ptHm(ini)} sem intervalo; completa 4h às ${ptHm(ini+240)} → precisa de 15 min de pausa`);
         const exAgora=agoraTrab-J, lim2=ini+(J+PT.maxExtra-trab);
@@ -286,7 +295,7 @@ async function renderPonto(app){
       if(n===2) return p.st==='intervalo'? [v[0],v[1],null,null] : [v[0],null,null,v[1]];
       return [v[0],null,null,null]; };
     const linha=p=>{ const [e,sa,va,sf]=quatro(p);
-      const saida = sf!=null ? `<b>${hm(sf)}</b>` : p.st==='aberto' ? `<span style="color:var(--bad)">sem saída</span>` : p.prev!=null ? `<span class="muted">${hm(p.prev)}</span><div class="small muted">${p.st==='intervalo'?'prevista se voltar':'deve sair'}</div>` : '';
+      const saida = sf!=null ? `<b>${hm(sf)}</b>` : p.st==='aberto' ? `<span style="color:var(--bad)">sem saída</span>` : p.prev!=null ? `<span class="muted">${hm(p.prev)}</span><div class="small muted">${p.st==='intervalo'?'prevista se voltar':'deve sair'}${p.prevObs?` · ${esc(p.prevObs)}`:''}</div>` : '';
       const trab = p.st==='trab'? p.agoraTrab : p.trab;
       const saldo = p.saldo!=null? p.saldo : null;
       const tags=`${p.apr?' <span class="pp-promo">aprendiz 4h</span>':''}${p.man?' <span class="pp-promo">corrigido</span>':''}${p.just?` <span class="pp-promo">${JT[p.just.tipo]||p.just.tipo}</span>`:''}`;
