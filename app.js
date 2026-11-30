@@ -287,6 +287,24 @@ function kpisComparativos(c){
   const k=(rot, ref)=> ref ? `<div class="kpi"><div class="l">Venda vs. ${rot}</div><div class="v">${varTxt(c.atual.real, ref.real)}</div><div class="d">${mesLabel(ref.cut.slice(0,7))} até dia ${+ref.cut.slice(8)}: ${brl0(ref.real)}</div></div>` : '';
   return k('mês passado', c.pm).replace('class="kpi"','class="kpi m-hide"') + k('ano passado', c.pa);
 }
+/* faixa do comparativo: meta do mês × realizado → quanto falta e quanto precisa vender por dia */
+function faixaMetaMes(c){
+  try{
+    const r=calc(c.doc, c.atual.cut), x=c.sid? r.setores.find(z=>z.id===c.sid) : r.loja; if(!x) return '';
+    const meta=+(c.sid? x.meta : x.metaMes)||0; if(!meta) return '';
+    const real=x.real, falta=Math.max(0,meta-real), p=real/meta, dr=r.loja.diasRest, nec=dr? falta/dr : 0;
+    const metaRest=c.sid? r.loja.metaRest*x.share : r.loja.metaRest, fator=metaRest? falta/metaRest : null;
+    const batida=real>=meta;
+    const it=(l,v,d,cor)=>`<div style="flex:1;min-width:130px"><div class="small muted" style="text-transform:uppercase;letter-spacing:.04em;font-size:11px">${l}</div><div style="font-size:20px;font-weight:700${cor?';color:'+cor:''}">${v}</div>${d?`<div class="small muted">${d}</div>`:''}</div>`;
+    return `<div style="background:#faf8f4;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:12px">
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        ${it('Meta do mês', brl0(meta), mesLabel(c.doc.mes))}
+        ${it('Realizado no mês', brl0(real), `até dia ${c.dia} · ${pct(p)} da meta`)}
+        ${batida ? it('Meta batida', '+'+brl0(real-meta), 'acima da meta do mês', 'var(--good)') : it('Falta para a meta', brl0(falta), `${pct(1-p)} da meta`, 'var(--bad)')}
+        ${batida||!dr ? '' : it('Precisa vender/dia', brl0(nec), `nos ${dr} dia(s) que faltam${fator?` · ${pct(fator)} da meta desses dias`:''}`)}
+      </div><div class="bar" style="margin-top:8px" title="quanto da meta do mês já foi vendido"><i style="width:${Math.min(100,p*100)}%;background:${({good:'var(--good)',warn:'#e0a100',bad:'var(--bad)',none:'#999'})[status(x.pAte)]}"></i></div></div>`;
+  }catch(_){ return ''; }
+}
 function cardComparativos(c, titulo){
   if(!c || (!c.pm && !c.pa)) return '';
   const a=c.atual, pm=c.pm, pa=c.pa;
@@ -295,6 +313,7 @@ function cardComparativos(c, titulo){
   const hd=(ref, rot)=> ref ? `${rot}<br><span class="small muted" style="text-transform:none;font-weight:500">${mesLabel(ref.cut.slice(0,7))}</span>` : rot;
   return `<div class="card m-dobra" data-dobra="comp" style="margin-top:12px">
     <div class="row m-dobra-h" style="margin-bottom:8px"><h2 style="margin:0">📊 Comparativo ${titulo?'— '+esc(titulo):''}</h2><div class="sp"></div><span class="small muted d-only">Acumulado: dia 1 até dia ${c.dia} · Venda do dia: mesmo dia da semana</span></div>
+    ${faixaMetaMes(c)}
     ${comparativoCelular(c)}
     <div class="tw d-only"><table><thead><tr><th></th><th class="n">Atual<br><span class="small muted" style="text-transform:none;font-weight:500">${mesLabel(c.atual.cut.slice(0,7))}</span></th><th class="n">${hd(pm,'Mês passado')}</th><th class="n">Variação</th><th class="n">${hd(pa,'Ano passado')}</th><th class="n">Variação</th></tr></thead><tbody>
       <tr class="cx-row" data-cx="cacum"><td><span class="cx-chev">▸</span> <b>Venda acumulada</b><div class="small muted">dia 1 até dia ${c.dia} · clique para ver dia a dia</div></td><td class="n"><b>${brl0(a.real)}</b></td>${col(pm,'real')}${col(pa,'real')}</tr>
