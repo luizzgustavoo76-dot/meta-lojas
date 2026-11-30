@@ -480,3 +480,4 @@ table.ord thead th:not([data-ord])::after{content:' ⇅';opacity:.35;font-size:.
 tr.cx-fut td,.cm-r.cx-fut{background:#f7f6f2} tr.cx-fut td{color:var(--muted)}
 .pt-tab td,.pt-tab th{white-space:nowrap} .pt-tab td:first-child{white-space:normal;min-width:170px} .pt-tab td .pp-v{white-space:nowrap}
 .pt-tab td:first-child,.pt-tab th:first-child{position:sticky;left:0;background:var(--card,#fff);z-index:1} @media(max-width:700px){.pt-tab td:first-child{min-width:130px;max-width:150px}}
+.pm-tab td,.pm-tab th{padding-left:6px;padding-right:6px} @media(max-width:700px){.pm-tab{font-size:13px}.pm-tab td:first-child{min-width:120px}}
