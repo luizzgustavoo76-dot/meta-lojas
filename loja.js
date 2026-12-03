@@ -98,7 +98,7 @@ async function importarVarios(files){
     $('#mY',m).onclick=()=>{ m.querySelectorAll('[data-k]').forEach(c=>itens[+c.dataset.k].importar=c.checked); closeModal(); res(true); };
   });
   if(!ok) return;
-  const feitos=[];
+  const feitos=[]; const atualV=it=>it.fim && (it.fim.slice(0,7)===todayIso().slice(0,7) || it.fim>=isoOf(new Date(Date.now()-40*864e5)));
   for(const it of itens.filter(x=>x.importar)){
     try{
       let r=null;
@@ -112,6 +112,7 @@ async function importarVarios(files){
       else if(it.tipo==='pesquisa') r=await importarPesquisaPrecos(it.f, it.r);
       else if(it.tipo==='balanco'){ formBalanco(null); const inp=$('#fbArq'); if(inp){ const dt=new DataTransfer(); dt.items.add(it.f); inp.files=dt.files; inp.dispatchEvent(new Event('change',{bubbles:true})); } await esperaModalFechar(); r=(S._salvouEm||0)>antes; }
       else if(it.tipo==='planilha'){ await importFile(it.f); await esperaModalFechar(); r=(S._salvouEm||0)>antes; }
+      if(!r && (it.tipo==='vendas'||it.tipo==='vendas_secao') && atualV(it)) toast(`⚠ ${it.f.name}: a venda NÃO foi lançada (faltou clicar em “Aplicar e salvar”).`, 9000);
       if(r){ feitos.push(it.f.name); try{ await q(S.sb.from('importacoes').upsert({hash:it.hash, tipo:it.tipo, periodo_inicio:it.ini||null, periodo_fim:it.fim||null, arquivo_nome:it.f.name})); }catch(_){} }
     }catch(e){ toast(`${it.f.name}: ${e.message||e}`, 6000); }
   }
@@ -130,7 +131,7 @@ async function cardChecklist(app){
   const ontem=ontemIso();
   const ult=async(t,extra)=>{ let b=S.sb.from(t).select('periodo_inicio,periodo_fim').order('periodo_fim',{ascending:false}).limit(1); if(extra) b=extra(b); return (await q(b))[0]||null; };
   // base do ano passado: procura exatamente o período do ano passado (antes olhava só 50 linhas do mês e às vezes não achava)
-  const temLy=async(t,x)=>{ if(!x) return 0; const fLy=addAnos(x.periodo_fim,-1), iLy=addAnos(x.periodo_inicio,-1);
+  const temLy=async(t,x)=>{ if(!x) return 3; /* 3 = ainda não tem o deste mês, então a base do ano passado não é cobrada */ const fLy=addAnos(x.periodo_fim,-1), iLy=addAnos(x.periodo_inicio,-1);
     const ex=await q(S.sb.from(t).select('periodo_inicio').eq('periodo_fim',fLy).limit(200));
     if(ex.some(y=>y.periodo_inicio===iLy || (x.periodo_inicio===x.periodo_fim && y.periodo_inicio===fLy.slice(0,8)+'01'))) return 2;
     const r=await q(S.sb.from(t).select('periodo_fim').gte('periodo_fim',fLy.slice(0,8)+'01').lte('periodo_fim',fimDoMes(fLy.slice(0,7))).limit(1)); return r.length?1:0; };
@@ -157,7 +158,7 @@ async function cardChecklist(app){
     [st(d.ab?.periodo_fim>=ontem, !!d.ab), 'Embandeijados', ate(d.ab)+falta(d.ab), 'Vendas por classe (açougue e hortifrúti) — todo dia, como a venda'],
     [st(d.vs && Math.abs(d.vs.dif)<=1, !!d.vs && Math.abs(d.vs.dif)<=50), 'Venda conferida com o sistema', !d.vs ? 'importe um relatório de vendas para conferir' : Math.abs(d.vs.dif)<=1 ? `bate com o TOTAL GERAL do relatório de ${fD(d.vs.rv.periodo_inicio).slice(0,5)} a ${fD(d.vs.rv.periodo_fim).slice(0,5)} (${brl(d.vs.rv.total_sistema)})` : `site ${brl(d.vs.site)} × sistema ${brl(d.vs.rv.total_sistema)} (${fD(d.vs.rv.periodo_inicio).slice(0,5)} a ${fD(d.vs.rv.periodo_fim).slice(0,5)}): diferença de ${brl(d.vs.dif)}`, 'TOTAL GERAL do último relatório de vendas da loja × o que está no site'],
     [st(d.pq && d.pq.periodo_fim>=isoOf(new Date(Date.now()-15*864e5)), !!d.pq), 'Pesquisa de preço', d.pq? `nº ${d.pq.numero} de ${fD(d.pq.periodo_fim)}${d.pq.periodo_fim<isoOf(new Date(Date.now()-15*864e5))?' · mais de 15 dias, vale fazer outra':''}` : 'nenhuma pesquisa importada', 'Pesquisa de preços contra Mosoli e Tradição (a cada 15 dias)'],
-    [st(d.avLy===2 && d.apLy===2 && d.abLy===2 && d.atLy===2, d.avLy||d.apLy||d.abLy||d.atLy), 'Base do ano passado', [['vendas',d.avLy,d.av],['perdas',d.apLy,d.ap],['embandeijados',d.abLy,d.ab],['trocas',d.atLy,d.at]].map(([n,v,x])=>`${n} ${v===2?'✔':v===1?`● (falta ${x?fD(addAnos(x.periodo_inicio,-1))+' a '+fD(addAnos(x.periodo_fim,-1)):''})`:'✗'}`).join(' · '), 'para comparar: mesmo período do ano passado'],
+    [st([d.avLy,d.apLy,d.abLy,d.atLy].every(v=>v>=2), [d.avLy,d.apLy,d.abLy,d.atLy].some(v=>v===1||v===2)), 'Base do ano passado', [['vendas',d.avLy,d.av],['perdas',d.apLy,d.ap],['embandeijados',d.abLy,d.ab],['trocas',d.atLy,d.at]].map(([n,v,x])=>`${n} ${v===3?'— (ainda sem o deste mês)':v===2?'✔':v===1?`● (falta ${x?fD(addAnos(x.periodo_inicio,-1))+' a '+fD(addAnos(x.periodo_fim,-1)):''})`:'✗'}`).join(' · '), 'para comparar: mesmo período do ano passado'],
     [st(d.cf && !d.cf.erros.length && (d.cf.periodoV||d.cf.periodoP), d.cf && d.cf.erros.length && d.cf.erros.every(x=>Math.abs(x.dif)<=Math.max(50,x.relatorio*0.005))), 'Conferência site × relatórios', d.cf? (d.cf.recomendar&&d.cf.recomendar.length? `tirar o relatório só do dia ${d.cf.recomendar.map(k=>fD(k).slice(0,5)).join(', ')} e importar` : d.cf.erros.length? d.cf.erros.slice(0,3).map(x=>`${nomeSetor(x.setor)} ${x.tipo} ${x.dif>0?'+':''}${brl0(x.dif)}`).join(' · ')+(d.cf.erros.length>3?` +${d.cf.erros.length-3}`:'') : (d.cf.periodoV||d.cf.periodoP?'tudo bate ✔':'sem relatório no mês')) : '—', 'toque em Conferir para ver setor por setor'],
     [st(d.ap?.periodo_fim>=ontem, !!d.ap), 'Perdas', ate(d.ap)+falta(d.ap), 'Relatório de perdas da filial (por segmento)'],
     (()=>{ const ult={}; for(const x of (d.bal||[])) if(!ult[x.setor_id]) ult[x.setor_id]=x; const ls=Object.values(ult);

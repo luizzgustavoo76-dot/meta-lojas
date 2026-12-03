@@ -132,7 +132,7 @@ async function lancarPorRelatorio(r, f){
     }
     obs=`Relatório acumulado de ${fDate(ini)} a ${fDate(fim)}: a venda do dia ${fDate(fim)} = acumulado do relatório − o que já está lançado de ${fDate(ini)} a ${fDate(diasAntes[diasAntes.length-1]||ini)}.${avisos.length?' Os setores marcados têm dias anteriores sem lançamento ou deram negativo: confira.':''}`;
   }
-  reviewImport({ vendas, perdas:{}, data:fim, avisos, obs, fonte:f.name });
+  reviewImport({ vendas, perdas:{}, data:fim, avisos, obs, fonte:f.name, doRelatorio:true });
 }
 
 /* ===================== cascatas (abrir/fechar linhas de tabela) ===================== */

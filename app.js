@@ -600,7 +600,7 @@ function reviewImport(r){
   let alvo = (r.data && dias.includes(r.data)) ? r.data : S.lancData;
   const dataFora = r.data && !dias.includes(r.data);
   const nV=Object.keys(r.vendas).length, nP=Object.keys(r.perdas||{}).length;
-  const m=modal(`<h2>📥 Conferir importação</h2>
+  const m=modal(`<h2>📥 ${r.doRelatorio?'Passo 2 de 2 — ':''}Conferir e lançar a venda</h2>${r.doRelatorio?'<p class="note small" style="margin:0 0 8px">A análise já foi salva. Falta só clicar em <b>✔ Aplicar e salvar</b> para a venda entrar no dia.</p>':''}
   <p class="small muted" style="margin-top:-6px">Fonte: ${esc(r.fonte||'')} · ${nV} setor(es) com venda${nP?` · ${nP} com perda`:''}</p>
   ${r.obs?`<div class="note small" style="margin-bottom:10px">${esc(r.obs)}</div>`:''}
   ${r.textoLido?`<details style="margin-bottom:10px"><summary class="small" style="cursor:pointer">Ver o texto que foi lido da imagem</summary><pre style="white-space:pre-wrap;font-size:12px;background:#faf9f6;border:1px solid var(--line);border-radius:8px;padding:8px;max-height:200px;overflow:auto">${esc(r.textoLido)}</pre></details>`:''}
@@ -620,7 +620,7 @@ function reviewImport(r){
     m.querySelectorAll('input.in').forEach(i=>i.oninput=tot); tot();
   };
   $('#rDia',m).onchange=draw; draw();
-  $('#mN',m).onclick=closeModal;
+  $('#mN',m).onclick=()=>{ closeModal(); if(r.doRelatorio) toast('⚠ A venda NÃO foi lançada no dia. A análise foi salva, mas para lançar é preciso clicar em “✔ Aplicar e salvar”. Importe o arquivo de novo.', 9000); };
   $('#mY',m).onclick=()=>{
     const k=$('#rDia',m).value; const keep=$('#rKeep',m).checked;
     const nd=clone(doc); const day=nd.dias[k]=nd.dias[k]||{meta:0};

@@ -310,7 +310,7 @@ async function importarRelatorioVendas(f, setorAtual, opts={}){
     <div id="rvResumo" class="small" style="margin-top:10px"></div>
     ${opts.lancar?`<p class="small muted" style="margin:8px 0 0">📊 A Análise de vendas atualiza junto${umDia?' (o dia é somado no acumulado do mês)':''}.</p>`:''}
     <div id="rvErr" class="note err small hide" style="margin-top:8px"></div>
-    <div class="row" style="margin-top:12px"><div class="sp"></div><button class="btn" id="mN">Cancelar</button><button class="btn p" id="mY">${opts.lancar?'Continuar':'Salvar análise'}</button></div>`);
+    <div class="row" style="margin-top:12px"><div class="sp"></div><button class="btn" id="mN">Cancelar</button><button class="btn p" id="mY">${opts.lancar?'Continuar → passo 2 (lançar)':'Salvar análise'}</button></div>`);
   const resumo=()=>{ const por={}; m.querySelectorAll('select[data-i]').forEach(s=>{ if(!s.value) return; const d=r.departamentos[+s.dataset.i]; por[s.value]=(por[s.value]||0)+d.produtos.reduce((a,p)=>a+p.v,0); });
     const sem=[...m.querySelectorAll('select[data-i]')].filter(x=>!x.value); sem.forEach(x=>x.closest('tr').style.background='#fff6dc'); m.querySelectorAll('select[data-i]').forEach(x=>{ if(x.value) x.closest('tr').style.background=''; });
     const vSem=sem.reduce((a,x)=>a+r.departamentos[+x.dataset.i].produtos.reduce((b,p)=>b+p.v,0),0);
@@ -356,7 +356,7 @@ async function importarRelatorioVendas(f, setorAtual, opts={}){
       toast(`Análise salva ✔ — ${rows.map(x=>nomeSetor(x.setor_id)).join(', ')}`, 4500);
       if(S.view==='setor'){ if(!por[S.setorSel]) S.setorSel=Object.keys(por)[0]; S.setorAba=r._bandeja?'bdj':'ana'; render(); }
       resolver(true);
-    }catch(e){ err('Não foi possível salvar: '+(e.message||e)); $('#mY',m).disabled=false; $('#mY',m).textContent=opts.lancar?'Continuar':'Salvar análise'; }
+    }catch(e){ err('Não foi possível salvar: '+(e.message||e)); $('#mY',m).disabled=false; $('#mY',m).textContent=opts.lancar?'Continuar → passo 2 (lançar)':'Salvar análise'; }
   };
   });
 }
