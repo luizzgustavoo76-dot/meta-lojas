@@ -142,7 +142,7 @@ async function cardChecklist(app){
     try{ d.bal=await q(S.sb.from('balancos').select('setor_id,data,periodo_inicio,analise').gte('data',isoOf(new Date(Date.now()-35*864e5))).order('data',{ascending:false}).limit(60)); }catch(_){ d.bal=[]; }
     [d.avLy, d.apLy, d.abLy, d.atLy] = await Promise.all([ temLy('analise_vendas',av), temLy('analise_perdas',ap), temLy('analise_bandeja',ab), temLy('analise_trocas',at) ]);
     // venda conferida com o TOTAL GERAL do relatório do sistema (último relatório da loja)
-    try{ const rv=(await q(S.sb.from('relatorios_venda').select('periodo_inicio,periodo_fim,total_sistema,arquivo_nome').not('total_sistema','is',null).order('periodo_fim',{ascending:false}).order('id',{ascending:false}).limit(1)))[0];
+    try{ const rv=(await q(S.sb.from('relatorios_venda').select('periodo_inicio,periodo_fim,total_sistema,arquivo_nome').not('total_sistema','is',null).eq('tipo','vendas') /* só relatório de vendas da loja; embandejados ficam fora */.order('periodo_fim',{ascending:false}).order('id',{ascending:false}).limit(1)))[0];
       if(rv){ const ls=await todasLinhas(()=>S.sb.from('lancamentos').select('venda').gte('data',rv.periodo_inicio).lte('data',rv.periodo_fim)); d.vs={rv, site:round2(ls.reduce((a,x)=>a+(+x.venda||0),0))}; d.vs.dif=round2(d.vs.site-rv.total_sistema); } }catch(_){ }
     try{ d.pq=(await q(S.sb.from('pesquisas_preco').select('numero,periodo_fim').order('periodo_fim',{ascending:false}).limit(1)))[0]||null; }catch(_){ d.pq=null; }
     try{ d.cf=await conferencia(); }catch(_){ d.cf=null; }

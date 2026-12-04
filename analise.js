@@ -335,7 +335,7 @@ async function importarRelatorioVendas(f, setorAtual, opts={}){
       let rel=null;
       { const path=`${r.periodo.ini}_${r.periodo.fim}/${Date.now()}-${nomeArquivoSeguro(f.name)}`;
         const up=await S.sb.storage.from('relatorios').upload(path, f, {upsert:false, contentType:f.type||undefined});
-        rel=((await q(S.sb.from('relatorios_venda').insert({ periodo_inicio:r.periodo.ini, periodo_fim:r.periodo.fim, arquivo_nome:f.name, arquivo_path:up.error?null:path, cupons:r.cupons, total_venda:r.venda, total_sistema:r.totalGeral?.venda ?? null }).select('id')))||[])[0]||null; }
+        rel=((await q(S.sb.from('relatorios_venda').insert({ periodo_inicio:r.periodo.ini, periodo_fim:r.periodo.fim, arquivo_nome:f.name, arquivo_path:up.error?null:path, cupons:r.cupons, total_venda:r.venda, total_sistema:r.totalGeral?.venda ?? null, tipo:r._bandeja?'bandeja':'vendas' }).select('id')))||[])[0]||null; }
       if(!r._dividido && !r._bandeja){ const psM=new Map(); for(const x of escolhas) if(x.setor) for(const p of x.d.produtos) if(!psM.has(String(p.c))) psM.set(String(p.c),{codigo:String(p.c), setor_id:x.setor, sub_codigo:x.d.codigo, atualizado_em:new Date().toISOString()}); const ps=[...psM.values()];
         for(let i=0;i<ps.length;i+=500) await q(S.sb.from('produtos_setor').upsert(ps.slice(i,i+500), {onConflict:'codigo'})); }
       if(r._dividido){ const np=new Map(); for(const x of escolhas) for(const p of x.d.produtos) if(p._seg!=null && !np.has(String(p.c))) np.set(String(p.c),{codigo:String(p.c), setor_id:x.setor||null, sub_codigo:p._seg, atualizado_em:new Date().toISOString()});
