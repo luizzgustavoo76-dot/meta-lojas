@@ -918,7 +918,7 @@ async function renderConta(app){
   <div class="grid conta2">
     <div class="card">
       <h2>Meus dados</h2>
-      <div class="small" style="line-height:1.9">Acesso: ${papel}<br>Setores: <b>${setTxt}</b></div>
+      <div class="small" style="line-height:1.9">Acesso: ${papel}<br>Setores: <b>${setTxt}</b>${!S.gerenteReal&&(S.perfil.apps||[]).length?`<br>Outros apps: <b>${esc(nomeApps(S.perfil.apps))}</b>`:''}</div>
       <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:8px"><button class="btn" id="cInst">📲 Ícone no celular</button><div class="sp"></div><button class="btn" id="cSair" style="color:var(--bad)">Sair</button></div>
     </div>
     <div class="card">
@@ -968,7 +968,7 @@ async function renderAdmin(box){
   <div class="card" style="margin-top:12px">
     <div class="row" style="margin-bottom:10px;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Usuários e acessos</h2><div class="sp"></div><button class="btn" id="uVer">👁 Ver como encarregado</button><button class="btn p" id="uNovo">＋ Novo usuário</button></div>
     <div class="tw"><table><thead><tr><th>Nome</th><th class="m-hide">E-mail</th><th>Acesso</th><th class="m-hide">Setores</th><th class="m-hide">Último acesso</th><th></th></tr></thead><tbody>
-    ${us.map(u=>`<tr><td><b>${esc(u.nome||'—')}</b>${u.id===S.user.id?' <span class="badge b-none">você</span>':''}<div class="small muted m-only">${esc(u.email)}<br>${u.papel==='gerente'?'Todos os setores':esc(nomeSet(u.setores||[]))} · ${quando(u.ultimo_acesso)}</div></td><td class="small m-hide">${esc(u.email)}</td><td>${u.papel==='gerente'?'<span class="badge b-good">Gerente</span>':'<span class="badge b-none">Encarregado</span>'}</td><td class="small m-hide">${u.papel==='gerente'?'Todos':esc(nomeSet(u.setores||[]))}</td><td class="small m-hide">${quando(u.ultimo_acesso)}</td><td style="white-space:nowrap">${u.papel==='encarregado'?`<button class="btn" data-ver="${u.id}" style="padding:4px 10px" title="Ver o site como este encarregado vê">👁</button> `:''}<button class="btn" data-ed="${u.id}" style="padding:4px 10px">Editar</button></td></tr>`).join('')}
+    ${us.map(u=>`<tr><td><b>${esc(u.nome||'—')}</b>${u.id===S.user.id?' <span class="badge b-none">você</span>':''}<div class="small muted m-only">${esc(u.email)}<br>${u.papel==='gerente'?'Todos os setores':esc(nomeSet(u.setores||[])||'—')}${u.papel!=='gerente'&&(u.apps||[]).length?' · Apps: '+esc(nomeApps(u.apps)):''} · ${quando(u.ultimo_acesso)}</div></td><td class="small m-hide">${esc(u.email)}</td><td>${u.papel==='gerente'?'<span class="badge b-good">Gerente</span>':'<span class="badge b-none">Encarregado</span>'}</td><td class="small m-hide">${u.papel==='gerente'?'Todos':esc(nomeSet(u.setores||[])||'—')}${u.papel!=='gerente'&&(u.apps||[]).length?`<div class="muted">Apps: ${esc(nomeApps(u.apps))}</div>`:''}</td><td class="small m-hide">${quando(u.ultimo_acesso)}</td><td style="white-space:nowrap">${u.papel==='encarregado'?`<button class="btn" data-ver="${u.id}" style="padding:4px 10px" title="Ver o site como este encarregado vê">👁</button> `:''}<button class="btn" data-ed="${u.id}" style="padding:4px 10px">Editar</button></td></tr>`).join('')}
     </tbody></table></div>
     <div class="small muted" style="margin-top:10px">Cada encarregado vê só os setores marcados; as vendas são lançadas só por você. Ao criar um usuário, o site monta a mensagem com o acesso para mandar no WhatsApp. Para trocar a senha de alguém, clique em Editar.</div>
   </div>
@@ -994,8 +994,11 @@ function desenharCascataAdm(){
   else { renderMetas(c,doc); if(doc){ cardTetoConfig(c); cardLimitesAlertas(c); cardGruposProduto(c); } }
   if(S._admRolar){ S._admRolar=false; setTimeout(()=>c.closest('.adm-cx')?.scrollIntoView({behavior:'smooth',block:'start'}),50); }
 }
+// Outros apps da loja liberados por usuário (perfis.apps). Gerente tem todos.
+const APPS_LOJA=[['conferencia_peso','Conferência de peso'],['envio_notas','Envio de notas']];
+const nomeApps = ids => (ids||[]).map(a=>(APPS_LOJA.find(x=>x[0]===a)||[a,a])[1]).join(', ');
 function formUsuario(u){
-  const novo=!u; const sel=new Set(u?.setores||[]);
+  const novo=!u; const sel=new Set(u?.setores||[]); const selA=new Set(u?.apps||[]);
   const m=modal(`<h2>${novo?'Novo usuário':'Editar '+esc(u.nome||u.email)}</h2>
   <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
     <label class="f">Nome<input id="uNome" value="${esc(u?.nome||'')}" placeholder="Ex.: João do Açougue"></label>
@@ -1005,16 +1008,19 @@ function formUsuario(u){
   </div>
   <div id="uSetBox" style="margin-top:12px"><div class="small" style="font-weight:600;color:var(--ink2);margin-bottom:6px">Setores que pode ver</div>
     <div class="chk">${S.setoresAll.map(x=>`<label><input type="checkbox" value="${x.id}" ${sel.has(x.id)?'checked':''}>${esc(x.nome)}</label>`).join('')}</div></div>
+  <div id="uAppBox" style="margin-top:12px"><div class="small" style="font-weight:600;color:var(--ink2);margin-bottom:6px">Outros apps da loja</div>
+    <div class="chk">${APPS_LOJA.map(([v,t])=>`<label><input type="checkbox" value="${v}" ${selA.has(v)?'checked':''}>${t}</label>`).join('')}</div></div>
   ${novo?'':`<label class="chk1" id="uResBox" style="margin-top:12px;display:flex;gap:8px;align-items:center"><input type="checkbox" id="uRes" checked disabled> <span>Recebe o <b>resumo semanal de perdas</b> por e-mail toda segunda (só dos setores dele)</span></label>`}
   <div id="uErr" class="note err small hide" style="margin-top:10px"></div>
   <div class="row" style="margin-top:14px">${novo||u.id===S.user.id?'':'<button class="btn" id="uDel" style="color:var(--bad)">Excluir</button>'}<div class="sp"></div><button class="btn" id="mN">Cancelar</button><button class="btn p" id="mY">${novo?'Criar usuário':'Salvar'}</button></div>`);
-  const tog=()=>{ $('#uSetBox',m).classList.toggle('hide',$('#uPapel',m).value==='gerente'); $('#uResBox',m)?.classList.toggle('hide',$('#uPapel',m).value==='gerente'); }; $('#uPapel',m).onchange=tog; tog();
+  const tog=()=>{ $('#uSetBox',m).classList.toggle('hide',$('#uPapel',m).value==='gerente'); $('#uAppBox',m).classList.toggle('hide',$('#uPapel',m).value==='gerente'); $('#uResBox',m)?.classList.toggle('hide',$('#uPapel',m).value==='gerente'); }; $('#uPapel',m).onchange=tog; tog();
   let resAntes=null; if(!novo) q(S.sb.from('perfis').select('recebe_resumo').eq('id',u.id)).then(r=>{ const c=$('#uRes',m); if(c&&r[0]){ resAntes=r[0].recebe_resumo!==false; c.checked=resAntes; c.disabled=false; } }).catch(()=>{});
   $('#mN',m).onclick=closeModal;
   const err=t=>{ const e=$('#uErr',m); e.textContent=t; e.classList.remove('hide'); };
   $('#mY',m).onclick=async()=>{
     const body={ acao:novo?'criar':'atualizar', id:u?.id, nome:$('#uNome',m).value.trim(), email:$('#uEmail',m).value.trim(), papel:$('#uPapel',m).value,
-      setores:[...m.querySelectorAll('.chk input:checked')].map(i=>i.value) };
+      setores:[...m.querySelectorAll('#uSetBox .chk input:checked')].map(i=>i.value),
+      apps:[...m.querySelectorAll('#uAppBox .chk input:checked')].map(i=>i.value) };
     const senha=$('#uSenha',m).value.trim(); if(senha) body.senha=senha;
     $('#mY',m).disabled=true;
     try{ await chamarUsuarios(body);
