@@ -122,6 +122,7 @@ th.ord{cursor:pointer;user-select:none}th.ord[data-dir=asc]::after{content:" ▲
 .qEmis{display:flex;gap:10px;align-items:center}.qEmis label{margin:0;white-space:nowrap}.qEmis input{min-height:40px;padding:6px 10px}
 .qEsp{margin:0;color:var(--mut);text-align:center}.qUlt{margin:0;color:var(--ok);font-weight:700;text-align:center}
 #toast{z-index:12}
+.vIn{max-width:140px;min-height:40px;padding:6px 8px;text-align:right;margin-left:auto;border-color:var(--warn)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -138,14 +139,14 @@ th.ord{cursor:pointer;user-select:none}th.ord[data-dir=asc]::after{content:" ▲
   <div class="qVid"><video id="camV" playsinline muted autoplay></video><div class="guide"></div><p id="camMsg">Aponte para o código de barras</p></div>
   <div class="qFoto"><button class="btn sm" id="camFoto">Usar foto</button></div>
   <div class="qSheet" id="qSheet"></div></div>
-<script src="../vendor/supabase.js?v=202612051117"></script>
-<script src="../config.js?v=202612051117"></script>
-<script src="sbdb.js?v=202612051117"></script>
-<script src="scan.js?v=202612051117"></script>
-<script src="zxing-reader.js?v=202612051117"></script>
-<script src="jspdf.umd.min.js?v=202612051117"></script>
-<script src="jspdf.plugin.autotable.min.js?v=202612051117"></script>
-<script src="xlsx.mini.min.js?v=202612051117"></script>
-<script src="app.js?v=202612051117"></script>
+<script src="../vendor/supabase.js?v=202612051141"></script>
+<script src="../config.js?v=202612051141"></script>
+<script src="sbdb.js?v=202612051141"></script>
+<script src="scan.js?v=202612051141"></script>
+<script src="zxing-reader.js?v=202612051141"></script>
+<script src="jspdf.umd.min.js?v=202612051141"></script>
+<script src="jspdf.plugin.autotable.min.js?v=202612051141"></script>
+<script src="xlsx.mini.min.js?v=202612051141"></script>
+<script src="app.js?v=202612051141"></script>
 </body>
 </html>
