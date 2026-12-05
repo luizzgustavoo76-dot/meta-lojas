@@ -68,7 +68,9 @@ async function iniciar() {
   db.collection('fechamentos').onSnapshot(s => { S.fech = {}; s.docs.forEach(d => S.fech[d.id] = d.data()); render(); }, erro);
   db.collection('cidades').onSnapshot(s => { S.cidades = {}; s.docs.forEach(d => S.cidades[d.id] = d.data()); render(); }, erro);
   db.collection('motoristas').onSnapshot(s => { S.motoristas = {}; s.docs.forEach(d => S.motoristas[d.id] = d.data()); S.ready.mot = true; render(); }, erro);
-  db.collection('fornecedores').onSnapshot(s => { S.fornecedores = {}; s.docs.forEach(d => S.fornecedores[d.id] = d.data()); S.ready.forn = true; render(); }, erro);
+  db.collection('fornecedores').onSnapshot(s => { S.fornUser = {}; s.docs.forEach(d => S.fornUser[d.id] = d.data()); juntaForn(); S.ready.forn = true; render(); }, erro);
+  // relação de fornecedores do sistema da loja (importada): carrega uma vez
+  db.doc('base/fornecedores').get().then(d => { S.fornBase = (d.exists && d.data()) || {}; juntaForn(); render(); }).catch(e => console.warn('base forn', e));
   db.collection('lotes').where('data', '>=', desde).onSnapshot(s => { S.lotes = {}; S.lotesTodos = {}; s.docs.forEach(d => { const x = d.data(); S.lotesTodos[d.id] = x; if (!x.excluido) S.lotes[d.id] = x; }); S.ready.lotes = true; render(); }, erro);
   setTimeout(() => { if (!S.ready.lotes) { $('#view').innerHTML = '<div class="note warn">Os dados estão demorando para chegar. Verifique a internet; a página continua tentando sozinha.</div>'; } }, 10000);
 }
@@ -112,6 +114,18 @@ function opcoesMot(sel) {
 const hid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const H = txt => ({[hid()]: {t: txt, por: S.uid || '', em: Date.now()}});
 const LIXO_DIAS = 30;
+// cadastro do app por cima da relação do sistema da loja (base: [nome, código])
+function juntaForn() {
+  const f = {};
+  for (const [c, v] of Object.entries(S.fornBase || {})) f[c] = {nome: v[0], codigo: v[1], cnpj: c, base: true};
+  for (const [c, v] of Object.entries(S.fornUser || {})) f[c] = {...(f[c] || {}), ...v, base: false};
+  S.fornecedores = f;
+}
+// só os que interessam nas listas: cadastrados no app ou que já apareceram em alguma nota
+function fornUsados() {
+  const u = new Set(); Object.values(S.lotesTodos || {}).forEach(l => notasDe(l).forEach(n => u.add(n.cnpj)));
+  return Object.entries(S.fornecedores).filter(([c, f]) => !f.base || u.has(c));
+}
 const fornNome = n => { const f = S.fornecedores[n.cnpj]; return (f && (f.apelido || f.nome)) || n.fornecedor || fmtCnpj(n.cnpj); };
 const LOJA_PADRAO = 'Bom Dia São Luiz Araruna';
 const nomeLoja = () => (S.loja && S.loja.nome) || LOJA_PADRAO;
@@ -714,6 +728,50 @@ async function salvaNota(proxima) {
   salvando = false;
 }
 
+/* ---------- importar a "Relação de fornecedores" do sistema da loja (PDF ou texto) ---------- */
+const cnpjOk = c => {
+  if (!/^\d{14}$/.test(c) || /^(\d)\1+$/.test(c)) return false;
+  const dv = (b, w) => { const r = [...b].reduce((s, x, i) => s + +x * w[i], 0) % 11; return r < 2 ? 0 : 11 - r; };
+  const w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  return dv(c.slice(0, 12), w1) === +c[12] && dv(c.slice(0, 13), [6, ...w1]) === +c[13];
+};
+async function linhasDoPdf(file, prog) {
+  const pdfjs = await import(new URL('pdfjs/pdf.min.mjs', location.href).href);
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs/pdf.worker.min.mjs', location.href).href;
+  const doc = await pdfjs.getDocument({data: await file.arrayBuffer()}).promise, linhas = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    prog(p, doc.numPages);
+    const tc = await (await doc.getPage(p)).getTextContent(), porY = {};
+    tc.items.forEach(it => { if (!it.str) return; const y = Math.round(it.transform[5] / 2); (porY[y] = porY[y] || []).push(it); });
+    Object.keys(porY).sort((a, b) => b - a).forEach(y => linhas.push(porY[y].sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str).join(' ')));
+  }
+  return linhas;
+}
+async function importaRelacao(file) {
+  const ehPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
+  toast('Lendo a relação de fornecedores…');
+  let linhas;
+  try { linhas = ehPdf ? await linhasDoPdf(file, (p, n) => { if (p % 10 === 1) toast(`Lendo a página ${p} de ${n}…`); }) : (await file.text()).split(/\r?\n/); }
+  catch (e) { console.warn(e); toast('Não consegui ler esse arquivo.'); return; }
+  // linha: CÓDIGO  NOME  CNPJ  ...  (um CNPJ pode aparecer várias vezes: impostos, salários etc. — fica o nome que parece de empresa)
+  const rx = /^\s*(\d+)\s+(.+?)\s+(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})(\s|$)/;
+  const RUIM = /^(COFINS|PIS|ICMS|FGTS|SALARIO|SEG|ALUGUEL|DESPESA|DIARIA|IMPOSTO|INSS|INNS|JUROS|GUIA|REFEICAO|PEDAGIO|VALE|OUTROS|PAGAMENTO|SANEPAR|COPEL|METAS|NOTINHAS|PREDIO|ANTHROPIC|FILIAL|IPTU|IRRF|TAXA|MULTA|EMPRESTIMO|TARIFA|DARF|SIMPLES|ISS|IPVA|LUZ|AGUA|ENERGIA|TELEFONE|INTERNET|ADIANTAMENTO)/;
+  const BOM = /(LTDA|LTD|S\/A|S\.A|EIRELI|\bME\b|IND|COM|DISTR|ALIMENT|ATACAD)/;
+  const nota = n => (RUIM.test(n) ? -5 : 0) + (BOM.test(n) ? 2 : 0);
+  const base = {}; let lidas = 0;
+  linhas.forEach(l => {
+    const m = l.match(rx); if (!m) return;
+    const c = m[3].replace(/\D/g, ''); if (!cnpjOk(c)) return; lidas++;
+    const nm = m[2].replace(/\s+/g, ' ').trim();
+    if (!base[c] || nota(nm) > nota(base[c][0])) base[c] = [nm, m[1]];
+  });
+  const n = Object.keys(base).length;
+  if (n < 10) { toast('Não achei fornecedores nesse arquivo. Use o PDF "Relação de fornecedores" do sistema.'); return; }
+  if (!(await confirmar(`Achei ${n.toLocaleString('pt-BR')} fornecedores com CNPJ válido. Carregar no app? Os nomes que vocês já cadastraram aqui continuam valendo.`, 'Carregar'))) return;
+  try { await S.db.doc('base/fornecedores').set(base); S.fornBase = base; juntaForn(); render(); toast(`${n.toLocaleString('pt-BR')} fornecedores carregados.`); }
+  catch (e) { falhou(e); }
+}
+
 /* ---------- PDF ---------- */
 async function salvaArquivo(nomeArq, blob) {
   if (!S.dl) { toast('Baixar arquivos não está disponível nesta tela. Abra o app no navegador.'); return; }
@@ -808,7 +866,7 @@ function vRel() {
     <div class="row"><div><label for="rDe">De</label><input id="rDe" type="date" value="${esc(r.de)}"></div><div><label for="rAte">Até</label><input id="rAte" type="date" value="${esc(r.ate)}"></div>
     <div><label for="rMot">Motorista</label><select id="rMot"><option value="">Todos</option>${Object.entries(S.motoristas).sort((a, b) => a[1].nome.localeCompare(b[1].nome)).map(([id, m]) => `<option value="${esc(id)}"${id === r.mot ? ' selected' : ''}>${esc(m.nome)}</option>`).join('')}</select></div>
     ${Object.keys(S.cidades).length ? `<div><label for="rCid">Cidade</label><select id="rCid">${opcoesCid(r.cid === undefined ? cidadeAtual() : r.cid, true)}</select></div>` : ''}
-    <div><label for="rForn">Fornecedor</label><select id="rForn"><option value="">Todos</option>${Object.entries(S.fornecedores).sort((a, b) => a[1].nome.localeCompare(b[1].nome)).map(([c, f]) => `<option value="${esc(c)}"${c === r.forn ? ' selected' : ''}>${esc(f.nome)}</option>`).join('')}</select></div>
+    <div><label for="rForn">Fornecedor</label><select id="rForn"><option value="">Todos</option>${fornUsados().sort((a, b) => a[1].nome.localeCompare(b[1].nome)).map(([c, f]) => `<option value="${esc(c)}"${c === r.forn ? ' selected' : ''}>${esc(f.nome)}</option>`).join('')}</select></div>
     <div style="flex:0 1 auto"><button class="btn pri" id="rBtn">Ver</button></div></div></section>
     <div id="rOut" style="margin-top:16px"></div>
     ${Object.keys(S.fech).length ? `<section class="card stackv" style="margin-top:16px"><h2>Meses fechados</h2><div class="scroll"><table class="stack sort"><thead><tr><th>Mês</th><th class="n">Lotes</th><th class="n">Notas</th><th class="n">Valor</th><th>Fechado em</th></tr></thead><tbody>${Object.values(S.fech).sort((a, b) => b.mes.localeCompare(a.mes)).map(f => `<tr><td><b>${esc(NOMES_MES[+f.mes.slice(5) - 1])} de ${esc(f.mes.slice(0, 4))}</b></td><td class="n">${f.lotes}</td><td class="n">${f.notas}</td><td class="n">${esc(reais(f.valor))}</td><td>${esc(new Date(f.em).toLocaleDateString('pt-BR'))}${f.porNome ? ' · ' + esc(f.porNome) : ''}</td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
@@ -905,14 +963,19 @@ function vCad() {
     ${w ? `<div class="row"><div><label for="nNome">Nome</label><input id="nNome" maxlength="60" placeholder="${ph}"></div><div style="flex:0 1 auto"><button class="btn pri" id="nAdd">Cadastrar</button></div></div>` : ''}
     <div>${itens.length ? itens.map(([id, m]) => `<div class="list-row"><div class="grow"><b>${esc(m.nome)}</b>${m.ativo === false ? ' <span class="pill">inativo</span>' : ''}</div>${w ? `<button class="btn sm" data-ren="${esc(id)}">Renomear</button><button class="btn sm ghost" data-at="${esc(id)}">${m.ativo === false ? 'Reativar' : 'Desativar'}</button>` : ''}</div>`).join('') : '<p class="empty">Nenhum cadastro ainda.</p>'}</div></section>`;
   };
-  const fs = Object.entries(S.fornecedores).sort((a, b) => a[1].nome.localeCompare(b[1].nome));
-  const corpo = tab === 'fornecedores' ? `<section class="card stackv"><h2>Fornecedores</h2><p class="muted" style="margin:0">O fornecedor é reconhecido pelo CNPJ que vem na chave da nota. Quando aparece um CNPJ novo, o app pede o nome uma vez só.</p>
+  const qf = (S.fornBusca || '').trim().toUpperCase(), qd = qf.replace(/\D/g, '');
+  const fs = (qf ? Object.entries(S.fornecedores).filter(([c, f]) => (f.nome || '').toUpperCase().includes(qf) || (f.apelido || '').toUpperCase().includes(qf) || (qd.length >= 3 && c.includes(qd)) || (f.codigo && f.codigo === qf)).slice(0, 80) : fornUsados()).sort((a, b) => a[1].nome.localeCompare(b[1].nome));
+  const nBase = Object.keys(S.fornBase || {}).length;
+  const corpo = tab === 'fornecedores' ? `<section class="card stackv"><h2>Fornecedores</h2><p class="muted" style="margin:0">O fornecedor é reconhecido pelo CNPJ que vem na chave da nota. Quando aparece um CNPJ novo, o app pede o nome uma vez só.${nBase ? ` A relação do sistema da loja (${nBase.toLocaleString('pt-BR')} fornecedores) já está carregada: abaixo aparecem só os que já vieram em alguma nota ou foram cadastrados aqui. Use a busca para achar qualquer um.` : ''}</p>
+    ${w ? `<div class="row" style="align-items:center"><button class="btn" id="fImp">Importar relação de fornecedores (PDF do sistema)</button><input type="file" id="fImpArq" accept=".pdf,.txt,application/pdf,text/plain" hidden></div>` : ''}
+    <div><label for="fBusca">Buscar fornecedor (nome, CNPJ ou código)</label><input id="fBusca" autocomplete="off" value="${esc(S.fornBusca || '')}"></div>
     ${w ? `<div class="row"><div><label for="cCnpj">CNPJ</label><input id="cCnpj" inputmode="numeric" placeholder="00.000.000/0000-00"></div><div><label for="cNome">Nome</label><input id="cNome" maxlength="80"></div><div style="flex:0 1 auto"><button class="btn" id="cAdd">Salvar</button></div></div>` : ''}
-    <div>${fs.length ? fs.map(([id, f]) => `<div class="list-row"><div class="grow"><b>${esc(f.nome)}</b>${f.apelido ? ` <span class="pill">${esc(f.apelido)}</span>` : ''}<br><span class="muted">${esc(fmtCnpj(id))}</span></div>${w ? `<button class="btn sm" data-fren="${esc(id)}">Editar</button>` : ''}</div>`).join('') : '<p class="empty">Nenhum fornecedor ainda.</p>'}</div></section>`
+    <div>${fs.length ? fs.map(([id, f]) => `<div class="list-row"><div class="grow"><b>${esc(f.nome)}</b>${f.apelido ? ` <span class="pill">${esc(f.apelido)}</span>` : ''}<br><span class="muted">${esc(fmtCnpj(id))}${f.codigo ? ' · cód. ' + esc(f.codigo) : ''}</span></div>${w ? `<button class="btn sm" data-fren="${esc(id)}">Editar</button>` : ''}</div>`).join('') : `<p class="empty">${qf ? 'Nenhum fornecedor encontrado.' : 'Nenhum fornecedor ainda.'}</p>`}</div></section>`
     : tab === 'cidades' ? lista('cidades', 'Cidades', 'A cidade é de quem envia as notas. Cada pessoa escolhe a sua na tela de Lotes, o app lembra, e os lotes que ela abrir já ficam com essa cidade.', 'Ex.: Araruna')
     : lista('motoristas', 'Motoristas', '', 'Ex.: João');
   $('#view').innerHTML = `<div class="row" role="tablist" style="margin-bottom:14px;flex-wrap:wrap">${tabs.map(([k, t]) => `<button class="btn ${k === tab ? 'pri' : ''}" data-tab="${k}" role="tab" aria-selected="${k === tab}">${t}</button>`).join('')}</div>${corpo}`;
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.cadTab = b.dataset.tab; vCad(); });
+  const fb = $('#fBusca'); if (fb) { let t; fb.oninput = () => { clearTimeout(t); t = setTimeout(() => { S.fornBusca = fb.value; vCad(); const n = $('#fBusca'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); }; }
   if (!w) return;
   const renomear = (titulo, atual, salvar) => {
     const m = $('#modal'); m.innerHTML = `<div class="card stackv"><label for="rnInp">${esc(titulo)}</label><input id="rnInp" maxlength="80"><div class="row"><button class="btn" id="rnNo">Cancelar</button><button class="btn pri" id="rnOk">Salvar</button></div></div>`;
@@ -921,12 +984,14 @@ function vCad() {
     $('#rnOk').onclick = () => { const v = $('#rnInp').value.trim(); if (!v) return; m.hidden = true; m.innerHTML = ''; salvar(v).catch(falhou); };
   };
   if (tab === 'fornecedores') {
+    $('#fImp').onclick = () => $('#fImpArq').click();
+    $('#fImpArq').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importaRelacao(f); };
     $('#cAdd').onclick = async () => { const c = $('#cCnpj').value.replace(/\D/g, ''), n = $('#cNome').value.trim(); if (c.length !== 14) return toast('O CNPJ tem 14 números.'); if (!n) return toast('Digite o nome.'); await S.db.doc('fornecedores/' + c).set({nome: n, cnpj: c, criadoEm: Date.now()}).then(() => toast('Fornecedor salvo.')).catch(falhou); };
     document.querySelectorAll('[data-fren]').forEach(b => b.onclick = () => { const c = b.dataset.fren, f = S.fornecedores[c];
       abreModal(`<h2>Editar fornecedor</h2><p class="muted" style="margin:0">${esc(fmtCnpj(c))}</p><div><label for="fnN">Nome</label><input id="fnN" maxlength="80" value="${esc(f.nome)}"></div>
         <div><label for="fnA">Apelido (opcional, aparece no lugar do nome)</label><input id="fnA" maxlength="40" value="${esc(f.apelido || '')}" placeholder="Ex.: Bom Dia Araruna"></div>`, () => {
         const nn = $('#fnN').value.trim(); if (!nn) { toast('Digite o nome.'); return false; }
-        S.db.doc('fornecedores/' + c).update({nome: nn, apelido: $('#fnA').value.trim()}).then(() => toast('Fornecedor salvo.')).catch(falhou); }); });
+        (f.base && !(S.fornUser || {})[c] ? S.db.doc('fornecedores/' + c).set({nome: nn, apelido: $('#fnA').value.trim(), cnpj: c, codigo: f.codigo || '', criadoEm: Date.now()}) : S.db.doc('fornecedores/' + c).update({nome: nn, apelido: $('#fnA').value.trim()})).then(() => toast('Fornecedor salvo.')).catch(falhou); }); });
     return;
   }
   const col = tab, pre = tab === 'cidades' ? 'c' : 'm', rot = tab === 'cidades' ? 'Cidade' : 'Motorista';
@@ -1017,7 +1082,7 @@ async function backup() {
     XLSX.utils.book_append_sheet(wb, sh(lotes.map(l => ({'Lote': l.id, 'Data do envio': br(l.data), 'Cidade': l.cidadeNome || '', 'Motorista': l.motoristaNome, 'Observação': l.obs || '', 'Notas': notasDe(l).length, 'Valor (R$)': totalDe(l) / 100, 'Aberto por': nm[l.criadoPor] || '', 'Excluído': l.excluido ? 'SIM' : ''}))), 'Lotes');
     XLSX.utils.book_append_sheet(wb, sh(Object.entries(S.motoristas).map(([id, m]) => ({'Id': id, 'Motorista': m.nome, 'Ativo': m.ativo === false ? 'não' : 'sim'}))), 'Motoristas');
     XLSX.utils.book_append_sheet(wb, sh(Object.entries(S.cidades).map(([id, c]) => ({'Id': id, 'Cidade': c.nome, 'Ativa': c.ativo === false ? 'não' : 'sim'}))), 'Cidades');
-    XLSX.utils.book_append_sheet(wb, sh(Object.entries(S.fornecedores).map(([c, f]) => ({'CNPJ': fmtCnpj(c), 'Nome': f.nome, 'Apelido': f.apelido || ''}))), 'Fornecedores');
+    XLSX.utils.book_append_sheet(wb, sh(fornUsados().map(([c, f]) => ({'CNPJ': fmtCnpj(c), 'Código': f.codigo || '', 'Nome': f.nome, 'Apelido': f.apelido || ''}))), 'Fornecedores');
     XLSX.utils.book_append_sheet(wb, sh(lixo), 'Notas removidas');
     XLSX.utils.book_append_sheet(wb, sh(hist), 'Histórico');
     XLSX.utils.book_append_sheet(wb, sh(Object.values(S.fech).sort((a, b) => a.mes.localeCompare(b.mes)).map(f => ({'Mês': f.mes, 'Notas': f.notas, 'Valor (R$)': f.valor / 100, 'Lotes': f.lotes, 'Fechado em': new Date(f.em).toLocaleString('pt-BR'), 'Por': f.porNome || ''}))), 'Fechamentos');
