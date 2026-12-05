@@ -123,6 +123,25 @@ th.ord{cursor:pointer;user-select:none}th.ord[data-dir=asc]::after{content:" ▲
 .qEsp{margin:0;color:var(--mut);text-align:center}.qUlt{margin:0;color:var(--ok);font-weight:700;text-align:center}
 #toast{z-index:12}
 .vIn{max-width:140px;min-height:40px;padding:6px 8px;text-align:right;margin-left:auto;border-color:var(--warn)}
+.barra{display:none}
+@media(max-width:899px){
+ .lotegrid.tem #slipCol{order:-1}
+ .lotegrid.tem .barra{display:flex;gap:8px;position:fixed;left:0;right:0;bottom:0;z-index:6;padding:10px max(4vw,14px) max(10px,env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgb(0 0 0/.12)}
+ .lotegrid.tem .barra .btn{min-height:54px}.lotegrid.tem .barra .pri{flex:1 1 auto;font-size:18px}
+ .lotegrid.tem{padding-bottom:80px}
+ body:has(.lotegrid.tem) #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+}
+@media(max-width:600px){
+ .notas tbody tr{grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:center;padding:8px 12px}
+ .notas tbody td{padding:0;border:0}.notas tbody td::before{display:none}
+ .notas tbody td:nth-child(1){grid-column:1;grid-row:1}
+ .notas tbody td:nth-child(2){grid-column:1;grid-row:2;font-size:13px;line-height:1.3}
+ .notas tbody td:nth-child(2) br,.notas tbody td:nth-child(2) .muted{display:none}
+ .notas tbody td.em{grid-column:1;grid-row:3;font-size:13px}.notas tbody td.em.vazio{display:none}.notas tbody td.em br,.notas tbody td.em [data-por]{display:none}
+ .notas tbody td:nth-child(4){grid-column:2;grid-row:1/3;text-align:right;font-weight:700}
+ .notas tbody td.acoes{grid-column:2;grid-row:3;text-align:right}.notas tbody td.acoes .btn{min-height:30px;padding:2px 6px;font-size:13px}
+ .notas .vIn{max-width:120px}
+}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -139,14 +158,14 @@ th.ord{cursor:pointer;user-select:none}th.ord[data-dir=asc]::after{content:" ▲
   <div class="qVid"><video id="camV" playsinline muted autoplay></video><div class="guide"></div><p id="camMsg">Aponte para o código de barras</p></div>
   <div class="qFoto"><button class="btn sm" id="camLuz" hidden>Lanterna</button><button class="btn sm" id="camFoto">Usar foto</button></div>
   <div class="qSheet" id="qSheet"></div></div>
-<script src="../vendor/supabase.js?v=202612051246"></script>
-<script src="../config.js?v=202612051246"></script>
-<script src="sbdb.js?v=202612051246"></script>
-<script src="scan.js?v=202612051246"></script>
-<script src="zxing-reader.js?v=202612051246"></script>
-<script src="jspdf.umd.min.js?v=202612051246"></script>
-<script src="jspdf.plugin.autotable.min.js?v=202612051246"></script>
-<script src="xlsx.mini.min.js?v=202612051246"></script>
-<script src="app.js?v=202612051246"></script>
+<script src="../vendor/supabase.js?v=202612051310"></script>
+<script src="../config.js?v=202612051310"></script>
+<script src="sbdb.js?v=202612051310"></script>
+<script src="scan.js?v=202612051310"></script>
+<script src="zxing-reader.js?v=202612051310"></script>
+<script src="jspdf.umd.min.js?v=202612051310"></script>
+<script src="jspdf.plugin.autotable.min.js?v=202612051310"></script>
+<script src="xlsx.mini.min.js?v=202612051310"></script>
+<script src="app.js?v=202612051310"></script>
 </body>
 </html>

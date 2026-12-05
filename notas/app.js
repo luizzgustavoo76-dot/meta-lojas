@@ -173,7 +173,7 @@ function cartaoLote(id, l) {
   const ns = notasDe(l);
   return `<a class="lote" href="#lote-${esc(id)}"><div class="day">${esc(br(l.data).slice(0, 5))}<small>${esc(diaSem(l.data))}</small></div>
   <div><h3>${esc(l.motoristaNome || 'Sem motorista')}</h3></div><div class="tot">${esc(reais(totalDe(l)))}</div>
-  <div class="muted">${ns.length} nota${ns.length === 1 ? '' : 's'}${l.cidadeNome ? ' · ' + esc(l.cidadeNome) : ''}</div><div class="muted" style="text-align:right">${l.obs ? esc(l.obs) : ''}</div></a>`;
+  <div class="muted">${ns.length} nota${ns.length === 1 ? '' : 's'}${l.cidadeNome ? ' · ' + esc(l.cidadeNome) : ''}${(() => { const f = semValor(l).length; return f ? ` <span class="pill velha">falta${f === 1 ? '' : 'm'} ${f} valor${f === 1 ? '' : 'es'}</span>` : ''; })()}</div><div class="muted" style="text-align:right">${l.obs ? esc(l.obs) : ''}</div></a>`;
 }
 const NOMES_MES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const diasNoMes = m => new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
@@ -246,7 +246,8 @@ function vLotes() {
   const cid = cidadeAtual(), temCid = Object.keys(S.cidades).length > 0;
   const all = Object.entries(S.lotes).filter(([, l]) => !cid || l.cidadeId === cid).sort((a, b) => (b[1].data + (b[1].criadoEm || 0)).localeCompare(a[1].data + (a[1].criadoEm || 0)));
   const hj = hoje(), mes = hj.slice(0, 7);
-  const deHoje = all.filter(([, l]) => l.data === hj), antes = all.filter(([, l]) => l.data !== hj).slice(0, 30);
+  const deHoje = all.filter(([, l]) => l.data === hj), antesTodos = all.filter(([, l]) => l.data !== hj).slice(0, 30);
+  const antesCurto = antesTodos.filter(([, l]) => notasDe(l).length).slice(0, 5), antes = S.verMais ? antesTodos : antesCurto;
   const soma = ls => ls.reduce((a, [, l]) => ({n: a.n + notasDe(l).length, v: a.v + totalDe(l)}), {n: 0, v: 0});
   const rh = soma(deHoje);
   const meses = []; for (let i = 0; i < 6; i++) { const d = new Date(+hj.slice(0, 4), +hj.slice(5, 7) - 1 - i, 1); meses.push(d.getFullYear() + '-' + pad(d.getMonth() + 1)); }
@@ -256,7 +257,7 @@ function vLotes() {
   $('#view').innerHTML = `${temCid ? `<section class="card" style="margin-bottom:16px"><label for="cidSel">Minha cidade (de onde eu envio as notas)</label><select id="cidSel">${opcoesCid(cid, true)}</select></section>` : ''}${(() => { const u = S.prefs.ultimoLote, ul = u && S.lotes[u]; return ul ? `<a class="btn big pri" style="margin-bottom:16px" href="#lote-${esc(u)}">Continuar no último lote: ${esc(br(ul.data).slice(0, 5))} · ${esc(ul.motoristaNome)} · ${notasDe(ul).length} notas</a>` : ''; })()}<div class="resumo">
     <div class="card"><span class="muted">Hoje</span><b>${esc(reais(rh.v))}</b><span class="muted">${rh.n} nota${rh.n === 1 ? '' : 's'} · ${deHoje.length} lote${deHoje.length === 1 ? '' : 's'}</span></div>
     <div class="card"><span class="muted">Em ${painel.nome}</span><b>${esc(reais(painel.tot.v))}</b><span class="muted">${painel.tot.n} nota${painel.tot.n === 1 ? '' : 's'}</span>${painel.comp}</div></div>
-  <section class="card stackv" style="margin-bottom:16px"><div class="row"><div><label for="bNum">Buscar nota pelo número</label><input id="bNum" inputmode="numeric" placeholder="Ex.: 14639" autocomplete="off"></div></div><div id="bOut"></div></section>
+  <section class="card stackv" style="margin-bottom:16px"><div class="row"><div><label for="bNum">Buscar nota (número ou fornecedor)</label><input id="bNum" placeholder="Ex.: 14639 ou Vendramini" autocomplete="off"></div></div><div id="bOut"></div></section>
   <div class="grid2">
   <section class="card stackv"><h2>Abrir um lote</h2>
     ${!S.podeEscrever ? '<div class="note warn">Sua conta pode só ver os lotes.</div>' : ''}
@@ -270,10 +271,12 @@ function vLotes() {
   <section class="stackv"><h2>Lotes de hoje</h2>
     ${deHoje.length ? deHoje.map(([id, l]) => cartaoLote(id, l)).join('') : '<div class="card empty">Nenhum lote hoje ainda.</div>'}
     <h2 style="margin-top:22px">Lotes anteriores</h2>
-    ${antes.length ? antes.map(([id, l]) => cartaoLote(id, l)).join('') : '<div class="card empty">Nenhum lote anterior.</div>'}
-    <p class="muted">Para lotes mais antigos, use Relatórios.</p>
+    ${antes.length ? antes.map(([id, l]) => cartaoLote(id, l)).join('') : `<div class="card empty">${antesTodos.length ? 'Nenhum lote anterior com notas.' : 'Nenhum lote anterior.'}</div>`}
+    ${antesTodos.length > antesCurto.length || S.verMais ? `<button class="btn" id="verMais" style="width:100%;margin-top:10px">${S.verMais ? 'Ver menos' : `Ver mais lotes (${antesTodos.length})`}</button>` : ''}
+    <p class="muted">${S.verMais ? 'Aparecem os últimos 30 lotes, inclusive os vazios.' : 'Aparecem os 5 últimos lotes com notas.'} Para lotes mais antigos, use Relatórios.</p>
   </section></div><div style="margin-top:16px">${painel.html}</div>`;
   const ms = $('#mesSel'); if (ms) ms.onchange = () => { S.mes = ms.value; vLotes(); };
+  const vm = $('#verMais'); if (vm) vm.onclick = () => { S.verMais = !S.verMais; vLotes(); };
   ligaGrafico();
   const fb = $('#fechBtn'); if (fb) fb.onclick = () => fecharMes(mSel);
   const cs = $('#cidSel'); if (cs) cs.onchange = () => { setCidade(cs.value); vLotes(); };
@@ -293,26 +296,34 @@ function vLotes() {
   };
 }
 
-function achaNotas(lotes, num) {
-  const r = [];
-  lotes.forEach(([id, l]) => notasDe(l).forEach(n => { if (String(n.numero) === num) r.push({id, l, n}); }));
-  return r.sort((a, b) => b.l.data.localeCompare(a.l.data));
+const semAcento = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+function achaNotas(lotes, termo) {
+  const r = [], porNum = /^\d+$/.test(termo), q = semAcento(termo);
+  lotes.forEach(([id, l]) => notasDe(l).forEach(n => {
+    const f = S.fornecedores[n.cnpj] || {};
+    if (porNum ? String(n.numero) === termo : [fornNome(n), f.nome, f.apelido, n.fornecedor].some(x => x && semAcento(x).includes(q))) r.push({id, l, n});
+  }));
+  return r.sort((a, b) => b.l.data.localeCompare(a.l.data) || (b.n.em || 0) - (a.n.em || 0));
 }
 function mostraBusca(res, num, tudo) {
   const o = $('#bOut'); if (!o) return;
-  o.innerHTML = res.length ? res.map(({id, l, n}) => `<a class="lote" href="#lote-${esc(id)}"><div class="day">${esc(br(l.data).slice(0, 5))}<small>${esc(diaSem(l.data))}</small></div>
+  const MAX = 40, mais = res.length - MAX; res = res.slice(0, MAX);
+  o.innerHTML = res.length ? (mais > 0 ? `<p class="muted" style="margin:0">Mostrando as ${MAX} mais recentes de ${res.length + mais}.</p>` : '') + res.map(({id, l, n}) => `<a class="lote" href="#lote-${esc(id)}"><div class="day">${esc(br(l.data).slice(0, 5))}<small>${esc(diaSem(l.data))}</small></div>
       <div><h3>Nota ${esc(n.numero)} · ${esc(fornNome(n))}</h3></div><div class="tot">${esc(valorTxt(n.valor))}</div>
       <div class="muted">Lote de ${esc(br(l.data))} · motorista ${esc(l.motoristaNome)}</div><div></div></a>`).join('')
-    : `<p class="muted" style="margin:0">Nenhuma nota ${esc(num)} ${tudo ? 'em nenhum lote' : 'nos últimos 6 meses'}.</p>${tudo ? '' : '<button class="btn sm" id="bTudo">Procurar em todos os lotes</button>'}`;
+    : `<p class="muted" style="margin:0">Nenhuma nota ${/^\d+$/.test(num) ? esc(num) : 'de “' + esc(num) + '”'} ${tudo ? 'em nenhum lote' : 'nos últimos 6 meses'}.</p>${tudo ? '' : '<button class="btn sm" id="bTudo">Procurar em todos os lotes</button>'}`;
   const bt = $('#bTudo'); if (bt) bt.onclick = async () => {
     bt.disabled = true; bt.textContent = 'Procurando…';
     try { const s = await S.db.collection('lotes').get(); mostraBusca(achaNotas(s.docs.map(d => [d.id, d.data()]).filter(([, l]) => !l.excluido), num), num, true); } catch (e) { falhou(e); }
   };
 }
 function buscaNota() {
-  const num = String(+(S.busca || '').replace(/\D/g, '') || '');
-  if (!num || num === '0') { $('#bOut').innerHTML = ''; return; }
-  mostraBusca(achaNotas(Object.entries(S.lotes), num), num, false);
+  const t = (S.busca || '').trim();
+  let termo = '';
+  if (/^[\d\s.\-/]+$/.test(t)) { const d = t.replace(/\D/g, ''); termo = d && +d ? String(+d) : ''; }
+  else if (t.length >= 3) termo = t;
+  if (!termo) { $('#bOut').innerHTML = ''; return; }
+  mostraBusca(achaNotas(Object.entries(S.lotes), termo), termo, false);
 }
 
 /* ---------- tela: um lote ---------- */
@@ -381,8 +392,8 @@ function desenhaLote() {
       <div style="text-align:right"><span class="k">${ns.length} nota${ns.length === 1 ? '' : 's'}</span><b style="font-size:24px;font-stretch:112%">${esc(reais(totalDe(l)))}</b></div></div>
     <div style="padding:10px 16px" class="muted"><span id="porQuem"></span>${l.obs ? ' · ' + esc(l.obs) : ''}${l.concluido && !semValor(l).length ? ' · <b style="color:var(--ok)">✓ lote concluído</b>' : ''}</div>
     ${semValor(l).length ? `<div class="note warn" style="margin:0 16px 10px">${semValor(l).length === 1 ? 'Falta o valor de 1 nota' : `Faltam os valores de ${semValor(l).length} notas`}. Digite na lista abaixo (Enter passa para a próxima).</div>` : ''}
-    ${ns.length ? `<table class="stack"><thead><tr><th>Nota</th><th>Fornecedor</th><th>Emissão</th><th class="n">Valor</th>${aberto ? '<th></th>' : ''}</tr></thead><tbody>
-      ${ns.map(n => `<tr><td><b>${esc(n.numero)}</b> <span class="muted">série ${esc(n.serie)}</span>${n.obs ? `<br><span class="muted">Obs: ${esc(n.obs)}</span>` : ''}</td><td>${esc(fornNome(n))}<br><span class="muted">${esc(fmtCnpj(n.cnpj))}</span></td><td>${esc(br(n.emissao))}${idade(l.data, n.emissao) > VELHA ? ` <span class="pill velha">velha · ${idade(l.data, n.emissao)} dias</span>` : ''}${n.por ? `<br><span class="muted" data-por="${esc(n.por)}"></span>` : ''}</td><td class="n">${n.valor > 0 || !aberto ? esc(n.valor > 0 ? reais(n.valor) : 'sem valor') : `<input class="vIn" data-val="${esc(n.chave)}" inputmode="decimal" placeholder="Valor R$" aria-label="Valor da nota ${esc(n.numero)}" autocomplete="off">`}</td>${aberto ? `<td class="n"><button class="btn ghost sm" data-ed="${esc(n.chave)}" aria-label="Editar nota ${esc(n.numero)}">Editar</button><button class="btn ghost sm" data-del="${esc(n.chave)}" aria-label="Remover nota ${esc(n.numero)}">Remover</button></td>` : ''}</tr>`).join('')}
+    ${ns.length ? `<table class="stack notas"><thead><tr><th>Nota</th><th>Fornecedor</th><th>Emissão</th><th class="n">Valor</th>${aberto ? '<th></th>' : ''}</tr></thead><tbody>
+      ${ns.map(n => `<tr><td><b>${esc(n.numero)}</b> <span class="muted">série ${esc(n.serie)}</span>${n.obs ? `<br><span class="muted">Obs: ${esc(n.obs)}</span>` : ''}</td><td>${esc(fornNome(n))}<br><span class="muted">${esc(fmtCnpj(n.cnpj))}</span></td><td class="${n.emissao ? 'em' : 'em vazio'}">${esc(br(n.emissao))}${idade(l.data, n.emissao) > VELHA ? ` <span class="pill velha">velha · ${idade(l.data, n.emissao)} dias</span>` : ''}${n.por ? `<br><span class="muted" data-por="${esc(n.por)}"></span>` : ''}</td><td class="n">${n.valor > 0 || !aberto ? esc(n.valor > 0 ? reais(n.valor) : 'sem valor') : `<input class="vIn" data-val="${esc(n.chave)}" inputmode="decimal" placeholder="Valor R$" aria-label="Valor da nota ${esc(n.numero)}" autocomplete="off">`}</td>${aberto ? `<td class="n acoes"><button class="btn ghost sm" data-ed="${esc(n.chave)}" aria-label="Editar nota ${esc(n.numero)}">Editar</button><button class="btn ghost sm" data-del="${esc(n.chave)}" aria-label="Remover nota ${esc(n.numero)}">Remover</button></td>` : ''}</tr>`).join('')}
       </tbody><tfoot><tr><td colspan="3">Total (${ns.length})</td><td class="n">${esc(reais(totalDe(l)))}</td>${aberto ? '<td></td>' : ''}</tr></tfoot></table>` : '<div class="empty">Nenhuma nota neste lote ainda.</div>'}
     ${(() => { const lx = Object.entries(l.lixo || {}).filter(([, x]) => x && Date.now() - x.removidoEm < LIXO_DIAS * 864e5); return lx.length && aberto ? `<details class="sec"><summary>Lixeira deste lote (${lx.length})</summary>${lx.map(([k, x]) => `<div class="list-row"><div class="grow"><b>${esc(x.numero)}</b> · ${esc(fornNome(x))} · ${esc(valorTxt(x.valor))}<br><span class="muted">removida em ${esc(new Date(x.removidoEm).toLocaleDateString('pt-BR'))}</span></div><button class="btn sm" data-desf="${esc(k)}">Desfazer</button></div>`).join('')}</details>` : ''; })()}
     <details class="sec"><summary>Histórico do lote</summary><div id="lHist"><p class="muted">Carregando…</p></div></details>
@@ -398,11 +409,14 @@ function desenhaLote() {
   const foco = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.val;
   if (S.desenhado === id && fc && fc.dataset.e === estado) $('#slipCol').innerHTML = slipHtml;
   else {
-    $('#view').innerHTML = `<p style="margin:0 0 12px"><a href="#lotes" class="btn ghost sm">← Lotes</a></p><div class="grid2"><div id="fCol" data-e="${estado}">${formHtml}</div><div id="slipCol">${slipHtml}</div></div>`;
+    $('#view').innerHTML = `<p style="margin:0 0 12px"><a href="#lotes" class="btn ghost sm">← Lotes</a></p><div class="grid2 lotegrid"><div id="fCol" data-e="${estado}">${formHtml}</div><div id="slipCol">${slipHtml}</div>${aberto ? '<div class="barra" id="barraLer"><button class="btn pri" id="bLer">Ler código de barras</button><button class="btn" id="bMais">Outras formas</button></div>' : ''}</div>`;
     S.desenhado = id;
     if (aberto) ligaForm();
   }
   qConta();
+  const lg = $('#view .lotegrid'); if (lg) lg.classList.toggle('tem', aberto && ns.length > 0);
+  const bl = $('#bLer'); if (bl) bl.onclick = () => abreLeitor();
+  const bm = $('#bMais'); if (bm) bm.onclick = () => { const f = $('#fBox'); if (f) f.scrollIntoView({behavior: 'smooth', block: 'start'}); };
   const ct = $('#fCont'); if (ct) ct.innerHTML = `<span>${esc(br(l.data).slice(0, 5))} · ${esc(l.motoristaNome)}</span><b>${ns.length} nota${ns.length === 1 ? '' : 's'} · ${esc(reais(totalDe(l)))}</b>`;
   document.querySelectorAll('#slipCol [data-val]').forEach(e => { if (vals[e.dataset.val]) e.value = vals[e.dataset.val]; });
   const proxFoco = S.focoValor || foco; S.focoValor = null;
@@ -532,9 +546,10 @@ function qDesenha(aviso, cls) {
   if (!p) {
     box.innerHTML = `${aviso ? `<div class="note ${cls || 'warn'}">${aviso}</div>` : ''}
       <p class="qEsp">${Q.modo === 'live' ? 'Aponte a câmera para o código de barras da nota.' : 'Toque em "Tirar foto do código" para ler a nota.'}</p>
-      ${Q.ultima ? `<p class="qUlt">✓ ${Q.ultima}</p>` : ''}
+      ${Q.ultima ? `<p class="qUlt">✓ ${Q.ultima}${S.ultima ? ' <button class="btn sm" id="qDesf">Desfazer</button>' : ''}</p>` : ''}
       <button class="btn" id="qFim" style="width:100%">Concluir</button>`;
     $('#qFim').onclick = fechaCam;
+    const qd = $('#qDesf'); if (qd) qd.onclick = desfazUltima;
     return;
   }
   const i = p.info, forn = S.fornecedores[i.cnpj], mm = mesDe(i);
@@ -543,7 +558,7 @@ function qDesenha(aviso, cls) {
       <button class="btn ghost sm" id="qPula">Pular</button></div>
     ${i.modelo !== '55' ? `<div class="note warn">Chave do modelo ${esc(i.modelo)} (não é NF-e 55).</div>` : ''}
     <div class="qLinha"><input id="qValor" inputmode="decimal" placeholder="Valor R$ 0,00" autocomplete="off" aria-label="Valor total da nota (R$)"><button class="btn pri" id="qOk">OK</button></div>
-    ${forn ? '' : '<input id="qForn" maxlength="80" placeholder="Nome do fornecedor (fica salvo)" aria-label="Nome do fornecedor">'}
+    ${forn ? '' : '<input id="qForn" maxlength="80" placeholder="Nome do fornecedor (opcional)" aria-label="Nome do fornecedor (opcional)">'}
     <div class="qEmis"><label for="qEmissao">Emissão (opcional)</label><input id="qEmissao" type="date" min="${mm.ini}" max="${mm.fim}" value="${mm.sugestao}"></div>
     <div id="qVelha"></div>`;
   const avisa = () => {
@@ -555,7 +570,7 @@ function qDesenha(aviso, cls) {
   $('#qEmissao').onchange = avisa; $('#qEmissao').oninput = avisa; avisa();
   $('#qPula').onclick = () => { Q.pend = null; qMsg('Aponte para o código de barras'); qDesenha(); };
   $('#qOk').onclick = qSalva;
-  $('#qValor').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const f = $('#qForn'); if (f && !f.value.trim()) f.focus(); else qSalva(); } };
+  $('#qValor').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); qSalva(); } };
   const qf = $('#qForn'); if (qf) qf.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); qSalva(); } };
   $('#qValor').focus();
 }
@@ -568,7 +583,6 @@ async function qSalva() {
   const p = Q.pend; if (!p || salvando) return;
   const v = centavos($('#qValor').value), em = $('#qEmissao').value, qf = $('#qForn'), fn = qf ? qf.value.trim() : '';
   if (!(v > 0)) { toast('Digite o valor da nota.'); $('#qValor').focus(); return; }
-  if (qf && !fn) { toast('Digite o nome do fornecedor.'); qf.focus(); return; }
   if (procuraDup(p.chave)) { Q.pend = null; qRecebe(p.chave); return; }
   salvando = true; $('#qOk').disabled = true;
   // no modo foto já abre a câmera para a próxima, no mesmo toque
@@ -576,6 +590,7 @@ async function qSalva() {
   try {
     await gravaNota(p.info, p.chave, v, em, fn, '');
     Q.ultima = `Nota ${esc(p.info.numero)} salva · ${esc(reais(v))}`;
+    S.ultima = {k: p.chave, numero: p.info.numero, lote: S.loteId, p: Promise.resolve()};
     if (Q.pend === p) Q.pend = null;
     qMsg('Salva! Aponte para a próxima nota.');
     if (Q.aberto) qDesenha();
@@ -627,10 +642,20 @@ function atualizaChave() {
 function adicionaRapida(k) {
   const i = NFScan.parse(k), lote = S.loteId; adicionando.add(k); bipe();
   const forn = (S.fornecedores[i.cnpj] && S.fornecedores[i.cnpj].nome) || '';
-  msg(`✓ Nota <b>${esc(i.numero)}</b> adicionada${forn ? ' · ' + esc(fornNome({cnpj: i.cnpj})) : ' · fornecedor novo'}. Pode ler a próxima.`, 'ok');
-  S.db.doc('lotes/' + lote).update({notas: {[k]: {numero: i.numero, serie: i.serie, cnpj: i.cnpj, uf: i.uf, fornecedor: forn, valor: null, emissao: '', obs: '', por: S.uid || '', em: Date.now()}}, hist: H(`Lançou a nota ${i.numero} (sem valor ainda)`)})
+  msg(`<span style="display:flex;gap:10px;align-items:center"><span style="flex:1">✓ Nota <b>${esc(i.numero)}</b> adicionada${forn ? ' · ' + esc(fornNome({cnpj: i.cnpj})) : ' · fornecedor novo'}. Pode ler a próxima.</span><button class="btn sm" id="fDesf">Desfazer</button></span>`, 'ok');
+  const fd = $('#fDesf'); if (fd) { fd.onmousedown = e => e.preventDefault(); fd.onclick = desfazUltima; } // não tira o foco do campo do leitor
+  const pr = S.db.doc('lotes/' + lote).update({notas: {[k]: {numero: i.numero, serie: i.serie, cnpj: i.cnpj, uf: i.uf, fornecedor: forn, valor: null, emissao: '', obs: '', por: S.uid || '', em: Date.now()}}, hist: H(`Lançou a nota ${i.numero} (sem valor ainda)`)})
     .catch(e => { falhou(e); msg(`A nota ${esc(i.numero)} não foi salva. Leia de novo.`, 'err'); })
     .finally(() => adicionando.delete(k));
+  S.ultima = {k, numero: i.numero, lote, p: pr.catch(() => {})};
+}
+// tira a última nota lida (leu a nota errada)
+async function desfazUltima() {
+  const u = S.ultima; if (!u) return; S.ultima = null;
+  msg('', ''); if (Q.ultima) { Q.ultima = ''; if (Q.aberto && !Q.pend) qDesenha(); }
+  await u.p;
+  S.db.doc('lotes/' + u.lote).update({notas: {[u.k]: null}, hist: H(`Desfez a leitura da nota ${u.numero}`)}).then(() => toast(`Nota ${u.numero} tirada do lote.`)).catch(falhou);
+  const f = $('#fChave'); if (f && !Q.aberto) f.focus();
 }
 /* ---------- várias notas de uma vez ---------- */
 let fila = [], lendo = null;
