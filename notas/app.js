@@ -590,15 +590,14 @@ function atualizaChave() {
   }
   inp.value = ''; adicionaRapida(raw);
 }
-// leitor USB / chave digitada: adiciona a nota na hora, sem valor; o valor é preenchido depois na lista
-async function adicionaRapida(k) {
-  const i = NFScan.parse(k); adicionando.add(k); bipe();
+// leitor USB / chave digitada: a nota aparece na lista na hora; o banco é gravado por trás, sem esperar
+function adicionaRapida(k) {
+  const i = NFScan.parse(k), lote = S.loteId; adicionando.add(k); bipe();
   const forn = (S.fornecedores[i.cnpj] && S.fornecedores[i.cnpj].nome) || '';
   msg(`✓ Nota <b>${esc(i.numero)}</b> adicionada${forn ? ' · ' + esc(fornNome({cnpj: i.cnpj})) : ' · fornecedor novo'}. Pode ler a próxima.`, 'ok');
-  try {
-    await S.db.doc('lotes/' + S.loteId).update({notas: {[k]: {numero: i.numero, serie: i.serie, cnpj: i.cnpj, uf: i.uf, fornecedor: forn, valor: null, emissao: '', obs: '', por: S.uid || '', em: Date.now()}}, hist: H(`Lançou a nota ${i.numero} (sem valor ainda)`)});
-  } catch (e) { falhou(e); msg(`A nota ${esc(i.numero)} não foi salva. Leia de novo.`, 'err'); }
-  adicionando.delete(k);
+  S.db.doc('lotes/' + lote).update({notas: {[k]: {numero: i.numero, serie: i.serie, cnpj: i.cnpj, uf: i.uf, fornecedor: forn, valor: null, emissao: '', obs: '', por: S.uid || '', em: Date.now()}}, hist: H(`Lançou a nota ${i.numero} (sem valor ainda)`)})
+    .catch(e => { falhou(e); msg(`A nota ${esc(i.numero)} não foi salva. Leia de novo.`, 'err'); })
+    .finally(() => adicionando.delete(k));
 }
 /* ---------- várias notas de uma vez ---------- */
 let fila = [], lendo = null;

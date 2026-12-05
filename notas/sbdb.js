@@ -28,7 +28,8 @@
   }
   function ouvir(col, f) {
     liga();
-    let t = null; const deb = () => { clearTimeout(t); t = setTimeout(f, 250); };
+    // várias leituras seguidas viram uma busca só, no fim
+    let t = null; const deb = () => { clearTimeout(t); t = setTimeout(f, 700); };
     (ouvintes[col] = ouvintes[col] || []).push(deb);
     return () => { ouvintes[col] = (ouvintes[col] || []).filter(x => x !== deb); };
   }
@@ -37,19 +38,35 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) Object.keys(ouvintes).forEach(avisa); });
   setInterval(() => { if (!document.hidden) Object.keys(ouvintes).forEach(avisa); }, 120000);
 
+  /* gravação otimista: a tela muda na hora e o banco é atualizado por trás */
+  const ehObj = v => v && typeof v === 'object' && !Array.isArray(v);
+  function mescla(a, b) { const r = ehObj(a) ? {...a} : {}; for (const k in b) r[k] = ehObj(b[k]) && ehObj(r[k]) ? mescla(r[k], b[k]) : b[k]; return r; }
+  const vistos = {}, pendentes = {}; // por caminho: quem está olhando o documento e alterações ainda não confirmadas
+  function aplicaPend(chave, dados, desde) {
+    const ps = pendentes[chave] || []; let d = dados;
+    ps.forEach(x => { if (d !== undefined && (!x.feito || x.feitoEm > desde)) d = mescla(d, x.p); });
+    pendentes[chave] = ps.filter(x => !x.feito || x.feitoEm > desde);
+    return d;
+  }
   function doc(path) {
-    const {col, id} = caminho(path);
+    const {col, id} = caminho(path), chave = col + '/' + id;
     const api = {
       id,
       async get() { const {data, error} = await sb.from(T).select('id,dados').eq('col', col).eq('id', id).maybeSingle(); if (error) throw erro(error); return snapDoc(id, data); },
       async set(dados) { const {error} = await sb.from(T).upsert({col, id, dados, atualizado_em: new Date().toISOString()}); if (error) throw erro(error); avisa(col); },
-      async update(patch) { const {error} = await sb.rpc('notas_atualizar', {p_col: col, p_id: id, p_patch: patch}); if (error) throw erro(error); avisa(col); },
+      async update(patch) {
+        const x = {p: patch, feito: false, ok: true}; (pendentes[chave] = pendentes[chave] || []).push(x);
+        (vistos[chave] || []).forEach(v => { if (v.dados !== undefined) { v.dados = mescla(v.dados, patch); v.ok(snapDoc(id, {dados: v.dados})); } });
+        try { const {error} = await sb.rpc('notas_atualizar', {p_col: col, p_id: id, p_patch: patch}); if (error) { x.ok = false; throw erro(error); } }
+        finally { x.feito = true; x.feitoEm = performance.now(); if (!x.ok) pendentes[chave] = (pendentes[chave] || []).filter(y => y !== x); avisa(col); }
+      },
       async delete() { const {error} = await sb.from(T).delete().eq('col', col).eq('id', id); if (error) throw erro(error); avisa(col); },
       onSnapshot(ok, falha) {
-        let vivo = true;
-        const busca = () => api.get().then(s => { if (vivo) ok(s); }, e => { if (vivo && falha) falha(e); });
+        let vivo = true; const v = {ok: s => { if (vivo) ok(s); }, dados: undefined};
+        (vistos[chave] = vistos[chave] || []).push(v);
+        const busca = () => { const desde = performance.now(); api.get().then(s => { if (!vivo) return; const d = aplicaPend(chave, s.exists ? s.data() : undefined, desde); v.dados = d; ok(snapDoc(id, d === undefined ? null : {dados: d})); }, e => { if (vivo && falha) falha(e); }); };
         const sai = ouvir(col, busca); busca();
-        return () => { vivo = false; sai(); };
+        return () => { vivo = false; sai(); vistos[chave] = (vistos[chave] || []).filter(y => y !== v); };
       }
     };
     return api;
