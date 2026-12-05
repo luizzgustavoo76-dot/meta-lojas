@@ -1,0 +1,18 @@
+{
+  "name": "Notas para o CD — Bom Dia São Luiz",
+  "short_name": "Notas CD",
+  "description": "Lançar as notas fiscais que vão para o CD, por lote e motorista.",
+  "id": "./",
+  "start_url": "./#lotes",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f4f1",
+  "theme_color": "#b91c1c",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

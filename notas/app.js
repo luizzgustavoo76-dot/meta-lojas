@@ -341,6 +341,7 @@ function desenhaLote() {
     S.desenhado = id;
     if (aberto) ligaForm();
   }
+  qConta();
   const ct = $('#fCont'); if (ct) ct.innerHTML = `<span>${esc(br(l.data).slice(0, 5))} · ${esc(l.motoristaNome)}</span><b>${ns.length} nota${ns.length === 1 ? '' : 's'} · ${esc(reais(totalDe(l)))}</b>`;
   nome(l.criadoPor).then(n => { const e = $('#porQuem'); if (e && n) e.textContent = 'Aberto por ' + n; });
   $('#lPdf').onclick = () => pdfLote(id, l);
@@ -387,35 +388,130 @@ function desenhaLote() {
   const rl = $('#lRest'); if (rl) rl.onclick = () => S.db.doc('lotes/' + id).update({excluido: false, hist: H('Restaurou o lote da lixeira')}).then(() => toast('Lote restaurado.')).catch(falhou);
   const hs = $('#lHist'); if (hs) { const ents = Object.values(l.hist || {}); nomesDe(ents.map(h => h.por)).then(nm => { const e = $('#lHist'); if (e) e.innerHTML = ents.sort((a, b) => b.em - a.em).map(h => `<div class="list-row"><div class="grow">${esc(h.t)}<br><span class="muted">${esc(nm[h.por] || 'alguém')} · ${esc(new Date(h.em).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'}))}</span></div></div>`).join('') || '<p class="muted">Sem registros ainda.</p>'; }); }
 }
-/* ---------- leitor: câmera ao vivo quando o navegador deixa, senão foto ---------- */
+/* ---------- leitor rápido: telinha com a câmera em cima e o valor logo abaixo ---------- */
 const MODO_KEY = 'nf-modo-camera';
 const modoCam = () => { try { return localStorage.getItem(MODO_KEY) || 'live'; } catch (e) { return 'live'; } };
 const setModo = m => { try { localStorage.setItem(MODO_KEY, m); } catch (e) {} };
 let pararLive = null;
+const Q = {aberto: false, modo: 'live', pend: null, ultima: '', aviso: ''};
 function achou(k) {
   try { navigator.vibrate && navigator.vibrate(80); } catch (e) {}
   $('#fChave').value = fmtChave(k); msg('', ''); atualizaChave();
 }
-function fechaCam() { if (pararLive) { try { pararLive(); } catch (e) {} pararLive = null; } $('#cam').hidden = true; }
+function bipe() {
+  try { navigator.vibrate && navigator.vibrate(80); } catch (e) {}
+  try { const a = bipe.ctx || (bipe.ctx = new (window.AudioContext || window.webkitAudioContext)()), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 1800; g.gain.value = .08; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .09); } catch (e) {}
+}
+function paraLive() { if (pararLive) { try { pararLive(); } catch (e) {} pararLive = null; } }
+function fechaCam() { paraLive(); Q.aberto = false; Q.pend = null; $('#cam').hidden = true; }
+function qConta() {
+  const l = S.lote, e = $('#qCont'); if (!e || !l) return;
+  const ns = notasDe(l);
+  e.innerHTML = `<span>${esc(br(l.data).slice(0, 5))} · ${esc(l.motoristaNome)}</span><b>${ns.length} nota${ns.length === 1 ? '' : 's'} · ${esc(reais(totalDe(l)))}</b>`;
+}
+function qMsg(t) { const m = $('#camMsg'); if (m) m.textContent = t; }
 function abreLeitor() {
-  // Sem câmera ao vivo: abre direto a câmera de foto (precisa ser no mesmo toque).
-  if (modoCam() !== 'live' || !NFScan.liveOk()) { $('#fFoto').click(); return; }
-  const c = $('#cam'); c.hidden = false; $('#camMsg').textContent = 'Abrindo a câmera…';
+  Q.aberto = true; Q.pend = null; Q.aviso = '';
+  Q.modo = (modoCam() === 'live' && NFScan.liveOk()) ? 'live' : 'foto';
+  $('#cam').hidden = false; qConta();
   $('#camX').onclick = fechaCam;
-  $('#camFoto').onclick = () => { fechaCam(); $('#fFoto').click(); };
-  let ultimoAviso = '';
+  $('#camFoto').onclick = () => { if (Q.modo === 'live') { paraLive(); Q.modo = 'foto'; } qModo(); $('#fFoto').click(); };
+  qModo(); qDesenha();
+  // sem câmera ao vivo: abre direto a câmera de foto (precisa ser no mesmo toque)
+  if (Q.modo === 'foto') { $('#fFoto').click(); return; }
+  qLive();
+}
+function qModo() {
+  const live = Q.modo === 'live';
+  $('#cam').classList.toggle('foto', !live);
+  $('#camFoto').textContent = live ? 'Usar foto' : 'Tirar foto do código';
+}
+function qLive() {
+  qMsg('Abrindo a câmera…');
   NFScan.startLive($('#camV'), k => {
-    // nota que já está neste lote: continua procurando a próxima em vez de parar
-    if (S.lote && S.lote.notas && S.lote.notas[k]) { if (ultimoAviso !== k) { ultimoAviso = k; $('#camMsg').textContent = 'A nota ' + NFScan.parse(k).numero + ' já está no lote. Aponte para a próxima.'; } return false; }
-    fechaCam(); achou(k);
+    if (!Q.aberto) return true;
+    if (Q.pend) return false; // ainda digitando o valor da nota anterior
+    qRecebe(k); return false; // continua com a câmera ligada para a próxima
   }).then(stop => {
-    pararLive = stop; $('#camMsg').textContent = 'Aponte para o código de barras, deitado, dentro da faixa';
-    if ($('#cam').hidden) fechaCam();
+    pararLive = stop;
+    if (!Q.aberto) { paraLive(); return; }
+    qMsg('Aponte para o código de barras, deitado, dentro da faixa');
   }).catch(e => {
     console.warn('camera', e);
-    setModo('foto');
-    $('#camMsg').textContent = 'A câmera ao vivo não está liberada aqui. Toque em "Tirar foto": a partir de agora o botão já abre a câmera de foto.';
+    setModo('foto'); Q.modo = 'foto'; qModo();
+    qMsg('A câmera ao vivo não está liberada aqui. Toque em "Tirar foto do código".');
   });
+}
+function qRecebe(k) {
+  const d = procuraDup(k);
+  if (d) {
+    if (Q.aviso !== k) { Q.aviso = k; bipe(); }
+    qMsg(`Nota ${d.n.numero} já lançada${d.id === S.loteId ? ' neste lote' : ' no lote de ' + br(d.l.data)}. Aponte para a próxima.`);
+    if (Q.modo === 'foto') qDesenha(`Nota ${esc(d.n.numero)} já lançada${d.id === S.loteId ? ' neste lote' : ' no lote de ' + esc(br(d.l.data)) + ' (' + esc(d.l.motoristaNome) + ')'}.`, 'err');
+    return;
+  }
+  bipe(); Q.aviso = '';
+  const info = NFScan.parse(k);
+  Q.pend = {chave: k, info};
+  qMsg(`Nota ${info.numero} lida. Digite o valor.`);
+  qDesenha();
+}
+function qDesenha(aviso, cls) {
+  const box = $('#qSheet'); if (!box) return;
+  const p = Q.pend;
+  if (!p) {
+    box.innerHTML = `${aviso ? `<div class="note ${cls || 'warn'}">${aviso}</div>` : ''}
+      <p class="qEsp">${Q.modo === 'live' ? 'Aponte a câmera para o código de barras da nota.' : 'Toque em "Tirar foto do código" para ler a nota.'}</p>
+      ${Q.ultima ? `<p class="qUlt">✓ ${Q.ultima}</p>` : ''}
+      <button class="btn" id="qFim" style="width:100%">Concluir</button>`;
+    $('#qFim').onclick = fechaCam;
+    return;
+  }
+  const i = p.info, forn = S.fornecedores[i.cnpj], mm = mesDe(i);
+  box.innerHTML = `<div class="qNota"><div><b>Nota ${esc(i.numero)}</b> <span class="muted">série ${esc(i.serie)}</span><br>
+      <span>${forn ? esc(fornNome({cnpj: i.cnpj})) : '<span class="muted">Fornecedor novo</span>'}</span> <span class="muted">${esc(fmtCnpj(i.cnpj))}</span></div>
+      <button class="btn ghost sm" id="qPula">Pular</button></div>
+    ${i.modelo !== '55' ? `<div class="note warn">Chave do modelo ${esc(i.modelo)} (não é NF-e 55).</div>` : ''}
+    <div class="qLinha"><input id="qValor" inputmode="decimal" placeholder="Valor R$ 0,00" autocomplete="off" aria-label="Valor total da nota (R$)"><button class="btn pri" id="qOk">OK</button></div>
+    ${forn ? '' : '<input id="qForn" maxlength="80" placeholder="Nome do fornecedor (fica salvo)" aria-label="Nome do fornecedor">'}
+    <div class="qEmis"><label for="qEmissao">Emissão</label><input id="qEmissao" type="date" min="${mm.ini}" max="${mm.fim}" value="${mm.sugestao}"></div>
+    <div id="qVelha"></div>`;
+  const avisa = () => {
+    const em = $('#qEmissao').value, envio = S.lote && S.lote.data;
+    let t = em ? textoVelha(envio, em) : '';
+    if (!em && envio && mm.fim < envio && diasEntre(mm.fim, envio) > VELHA) t = `Nota velha: é de ${pad(i.mes)}/${i.ano}, mais de ${VELHA} dias antes do envio.`;
+    $('#qVelha').innerHTML = t ? `<div class="note warn">${esc(t)}</div>` : '';
+  };
+  $('#qEmissao').onchange = avisa; $('#qEmissao').oninput = avisa; avisa();
+  $('#qPula').onclick = () => { Q.pend = null; qMsg('Aponte para o código de barras'); qDesenha(); };
+  $('#qOk').onclick = qSalva;
+  $('#qValor').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const f = $('#qForn'); if (f && !f.value.trim()) f.focus(); else qSalva(); } };
+  const qf = $('#qForn'); if (qf) qf.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); qSalva(); } };
+  $('#qValor').focus();
+}
+async function gravaNota(info, chave, v, em, fn, obs) {
+  const forn = (S.fornecedores[info.cnpj] && S.fornecedores[info.cnpj].nome) || fn;
+  if (fn && !S.fornecedores[info.cnpj]) await S.db.doc('fornecedores/' + info.cnpj).set({nome: fn, cnpj: info.cnpj, criadoEm: Date.now()});
+  await S.db.doc('lotes/' + S.loteId).update({notas: {[chave]: {numero: info.numero, serie: info.serie, cnpj: info.cnpj, uf: info.uf, fornecedor: forn, valor: v, emissao: em, obs: obs || '', por: S.uid || '', em: Date.now()}}, hist: H(`Lançou a nota ${info.numero} (${reais(v)})`)});
+}
+async function qSalva() {
+  const p = Q.pend; if (!p || salvando) return;
+  const v = centavos($('#qValor').value), em = $('#qEmissao').value, qf = $('#qForn'), fn = qf ? qf.value.trim() : '';
+  if (!(v > 0)) { toast('Digite o valor da nota.'); $('#qValor').focus(); return; }
+  if (qf && !fn) { toast('Digite o nome do fornecedor.'); qf.focus(); return; }
+  if (!em) { toast('Escolha a data de emissão.'); $('#qEmissao').focus(); return; }
+  if (procuraDup(p.chave)) { Q.pend = null; qRecebe(p.chave); return; }
+  salvando = true; $('#qOk').disabled = true;
+  // no modo foto já abre a câmera para a próxima, no mesmo toque
+  if (Q.modo === 'foto') $('#fFoto').click();
+  try {
+    await gravaNota(p.info, p.chave, v, em, fn, '');
+    Q.ultima = `Nota ${esc(p.info.numero)} salva · ${esc(reais(v))}`;
+    if (Q.pend === p) Q.pend = null;
+    qMsg('Salva! Aponte para a próxima nota.');
+    if (Q.aberto) qDesenha();
+  } catch (e) { falhou(e); const b = $('#qOk'); if (b) b.disabled = false; }
+  salvando = false;
 }
 function msg(html, cls) { const m = $('#fMsg'); if (m) m.innerHTML = html ? `<div class="note ${cls}">${html}</div>` : ''; }
 function ligaForm() {
@@ -428,9 +524,10 @@ function ligaForm() {
   const fl = $('#fLive'); if (fl) fl.onclick = () => { setModo('live'); fl.remove(); abreLeitor(); };
   const ler = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    const b = $('#fCam'); b.disabled = true; msg('<span class="spin"></span> Lendo o código de barras…', 'warn');
+    const b = $('#fCam'); b.disabled = true; if (Q.aberto) qDesenha('<span class="spin"></span> Lendo o código de barras…', 'warn'); else msg('<span class="spin"></span> Lendo o código de barras…', 'warn');
     let k = null; try { k = await NFScan.fromFile(f); } catch (er) { console.warn(er); }
     b.disabled = false;
+    if (Q.aberto) { if (k) { qRecebe(k); } else qDesenha('Não consegui ler o código. Tire outra foto mais de perto, sem reflexo.', 'err'); return; }
     if (!k) { msg('Não consegui ler o código. Tente outra foto mais de perto e sem reflexo, ou digite os 44 números da chave.', 'err'); return; }
     achou(k);
   };
@@ -576,13 +673,12 @@ async function salvaNota(proxima) {
   if (!(v > 0)) { toast('Digite o valor da nota.'); $('#fValor').focus(); return; }
   if (!em) { toast('Escolha a data de emissão.'); $('#fEmissao').focus(); return; }
   const dup = procuraDup(form.chave); if (dup) { atualizaChave(); return; }
-  const i = form.info, chave = form.chave, forn = (S.fornecedores[i.cnpj] && S.fornecedores[i.cnpj].nome) || fn;
+  const i = form.info, chave = form.chave;
   salvando = true; $('#fSalva').disabled = true; $('#fSalvaProx').disabled = true;
   // abre o leitor já no mesmo toque, enquanto a nota é salva em segundo plano
   if (proxima) abreLeitor();
   try {
-    if (fn && !S.fornecedores[i.cnpj]) await S.db.doc('fornecedores/' + i.cnpj).set({nome: fn, cnpj: i.cnpj, criadoEm: Date.now()});
-    await S.db.doc('lotes/' + S.loteId).update({notas: {[chave]: {numero: i.numero, serie: i.serie, cnpj: i.cnpj, uf: i.uf, fornecedor: forn, valor: v, emissao: em, obs: ($('#fObs') && $('#fObs').value.trim()) || '', por: S.uid || '', em: Date.now()}}, hist: H(`Lançou a nota ${i.numero} (${reais(v)})`)});
+    await gravaNota(i, chave, v, em, fn, ($('#fObs') && $('#fObs').value.trim()) || '');
     toast(`Nota ${i.numero} salva: ${reais(v)}`);
     if (!$('#fChave').value || $('#fChave').value.replace(/\D/g, '') === chave) limpaForm();
     if (!proxima) $('#fChave').focus();
@@ -909,3 +1005,4 @@ setTimeout(() => { try { NFScan.warm(); } catch (e) {} }, 1500);
 carregaLogo();
 NotasSB.entrar().then(ok => { if (ok) iniciar(); }).catch(e => { console.warn(e); S.conectando = false; render(); });
 }
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
