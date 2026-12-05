@@ -28,9 +28,16 @@ window.NFScan = (function(){
     for(var i=0;i<texts.length;i++){var d=String(texts[i]||'').replace(/\D/g,''); if(dvOk(d)) return d;}
     return null;
   }
+  // Leitor nativo do celular (Android/Chrome): cria uma vez só e reaproveita.
+  var det=null, detOk=null;
+  async function nativo(){
+    if(detOk!==null) return detOk?det:null;
+    try{ if('BarcodeDetector' in window){ var f=await BarcodeDetector.getSupportedFormats(); if(f.indexOf('code_128')>=0){ det=new BarcodeDetector({formats:['code_128']}); detOk=true; return det; } } }catch(e){}
+    detOk=false; return null;
+  }
   async function tryNative(c){
-    if(!('BarcodeDetector' in window)) return null;
-    try{ var bd=new BarcodeDetector({formats:['code_128']}); var r=await bd.detect(c); return pick(r.map(function(b){return b.rawValue})); }catch(e){return null}
+    var d=await nativo(); if(!d) return null;
+    try{ var r=await d.detect(c); return pick(r.map(function(b){return b.rawValue})); }catch(e){return null}
   }
   var prepared=false;
   function zx(){
@@ -39,9 +46,11 @@ window.NFScan = (function(){
     return Z;
   }
   var OPT={formats:['Code128','ITF'],tryHarder:true,tryRotate:true,tryInvert:false,maxNumberOfSymbols:4};
-  async function tryWasm(input){
+  // rápido: só Code-128 deitado, sem as tentativas extras (é o que mais pesava no celular)
+  var RAPIDO={formats:['Code128'],tryHarder:false,tryRotate:false,tryInvert:false,tryDownscale:false,maxNumberOfSymbols:1};
+  async function tryWasm(input,opt){
     var Z=zx(); if(!Z) return null;
-    try{ var r=await Z.readBarcodes(input,OPT); return pick(r.map(function(b){return b.text})); }catch(e){ console.warn('zxing',e); return null }
+    try{ var r=await Z.readBarcodes(input,opt||OPT); return pick(r.map(function(b){return b.text})); }catch(e){ console.warn('zxing',e); return null }
   }
   // Deixa o leitor pronto (baixa e compila o WebAssembly) antes do primeiro uso.
   function warm(){ var Z=zx(); if(Z){ try{ var c=document.createElement('canvas'); c.width=c.height=8; Z.readBarcodes(c.getContext('2d').getImageData(0,0,8,8),OPT).catch(function(){}); }catch(e){} } }
@@ -50,32 +59,43 @@ window.NFScan = (function(){
   // Foto: começa por uma versão menor (rápida); só se falhar tenta maior, recortes e a foto inteira.
   async function fromFile(file){
     var im=await loadImg(file), k;
+    // primeiro as tentativas rápidas; só depois as demoradas
+    var c1=canvasFrom(im,1800,0,null);
+    k=(await tryNative(c1))||(await tryWasm(idata(c1),RAPIDO)); if(k) return k;
     var plan=[[null,1800],[[0,0,1,.5],1600],[null,2600],[[.3,0,.7,.4],2],[[0,0,1,.5],2400]];
     for(var pl of plan){ k=await tryCanvas(canvasFrom(im,pl[1],0,pl[0])); if(k) return k; }
     return await tryWasm(file);
   }
   // Câmera ao vivo: lê a faixa central do vídeo várias vezes por segundo.
   function liveOk(){ return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
-  async function startLive(video, onKey, onStatus){
+  async function startLive(video, onKey, opts){
+    opts=opts||{};
     var stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
     video.srcObject=stream; video.setAttribute('playsinline',''); video.muted=true; await video.play();
-    try{ var tr=stream.getVideoTracks()[0], cap=tr.getCapabilities&&tr.getCapabilities(); if(cap&&cap.focusMode&&cap.focusMode.indexOf('continuous')>=0) tr.applyConstraints({advanced:[{focusMode:'continuous'}]}); }catch(e){}
-    var parar=false, c=document.createElement('canvas'), x=c.getContext('2d',{willReadFrequently:true}), n=0;
+    var tr=stream.getVideoTracks()[0], cap={};
+    try{ cap=(tr.getCapabilities&&tr.getCapabilities())||{}; if(cap.focusMode&&cap.focusMode.indexOf('continuous')>=0) tr.applyConstraints({advanced:[{focusMode:'continuous'}]}); }catch(e){}
+    var parar=false, c=document.createElement('canvas'), x=c.getContext('2d',{willReadFrequently:true}), n=0, temNativo=!!(await nativo());
     (async function loop(){
       while(!parar){
         var vw=video.videoWidth, vh=video.videoHeight;
-        if(vw&&vh){
-          // alterna entre a faixa central (rápido) e o quadro inteiro
-          var full=(n++%3===2), sy=full?0:vh*.3, sh=full?vh:vh*.4, sc=Math.min(1,1400/vw);
-          c.width=Math.round(vw*sc); c.height=Math.round(sh*sc);
-          x.drawImage(video,0,sy,vw,sh,0,0,c.width,c.height);
-          var k=await tryCanvas(c);
+        if(vw&&vh&&!(opts.pausado&&opts.pausado())){
+          // só a faixa da moldura amarela que aparece na tela (o vídeo é cortado para caber na caixa)
+          var bw=video.clientWidth||vw, bh=video.clientHeight||vh, sc0=Math.max(bw/vw,bh/vh);
+          var visW=bw/sc0, visH=bh/sc0, ox=(vw-visW)/2, oy=(vh-visH)/2;
+          var sx=ox+visW*.03, sw=visW*.94, sy=oy+visH*.18, sh=visH*.64;
+          var sc=Math.min(1,1280/sw);
+          c.width=Math.round(sw*sc); c.height=Math.round(sh*sc);
+          x.drawImage(video,sx,sy,sw,sh,0,0,c.width,c.height);
+          var k=null, i=n++;
+          if(temNativo&&i%2===0) k=await tryNative(c);
+          else k=await tryWasm(idata(c), i%6===5?{formats:['Code128'],tryHarder:true,tryRotate:false,tryInvert:false,maxNumberOfSymbols:1}:RAPIDO);
           if(k&&!parar&&onKey(k)!==false){ stop(); return; }
-        }
-        await new Promise(function(z){setTimeout(z,60)});
+          await new Promise(function(z){setTimeout(z,10)});
+        } else await new Promise(function(z){setTimeout(z,120)});
       }
     })();
     function stop(){ parar=true; stream.getTracks().forEach(function(t){t.stop()}); video.srcObject=null; }
+    stop.lanterna=cap.torch?function(on){ return tr.applyConstraints({advanced:[{torch:!!on}]}); }:null;
     return stop;
   }
   // Decompõe a chave de acesso (layout oficial da NF-e)

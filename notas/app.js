@@ -438,7 +438,7 @@ function bipe() {
   try { const a = bipe.ctx || (bipe.ctx = new (window.AudioContext || window.webkitAudioContext)()), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 1800; g.gain.value = .08; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .09); } catch (e) {}
 }
 function paraLive() { if (pararLive) { try { pararLive(); } catch (e) {} pararLive = null; } }
-function fechaCam() { paraLive(); Q.aberto = false; Q.pend = null; $('#cam').hidden = true; }
+function fechaCam() { paraLive(); const lt = $('#camLuz'); if (lt) { lt.hidden = true; lt.textContent = 'Lanterna'; } Q.aberto = false; Q.pend = null; $('#cam').hidden = true; }
 function qConta() {
   const l = S.lote, e = $('#qCont'); if (!e || !l) return;
   const ns = notasDe(l);
@@ -467,8 +467,10 @@ function qLive() {
     if (!Q.aberto) return true;
     if (Q.pend) return false; // ainda digitando o valor da nota anterior
     qRecebe(k); return false; // continua com a câmera ligada para a próxima
-  }).then(stop => {
+  }, {pausado: () => !!Q.pend}).then(stop => {
     pararLive = stop;
+    const lt = $('#camLuz'); lt.hidden = !stop.lanterna; let luz = false;
+    lt.onclick = () => { luz = !luz; stop.lanterna(luz).catch(() => {}); lt.textContent = luz ? 'Apagar lanterna' : 'Lanterna'; };
     if (!Q.aberto) { paraLive(); return; }
     qMsg('Aponte para o código de barras, deitado, dentro da faixa');
   }).catch(e => {
