@@ -29,7 +29,12 @@ nav button:hover:not([aria-selected=true]){background:#2a2826}
 .wrap{max-width:1280px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 main{padding-block:16px 110px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px}
-.meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px;margin-bottom:12px}
+.meta{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) minmax(0,.7fr);gap:10px;padding:14px;margin-bottom:12px}
+.topo{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.estado{flex:1;font-size:14px;color:var(--ink2);font-weight:600}
+.estado.pend{color:var(--warn)}.estado.ok{color:var(--good)}
+.btn.peq{min-height:40px;padding:0 14px;font-size:14px}
+input[readonly]{background:var(--soft);color:var(--ink2)}
 .tipos{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
 .tipos button{flex:1 1 0;font-weight:700;font-size:15px;border:1px solid var(--line);background:var(--soft);color:var(--ink2);border-radius:10px;min-height:46px;cursor:pointer;padding:4px 10px;line-height:1.1}
 .tipos button[aria-pressed=true]{background:var(--dark);color:#fff;border-color:var(--dark);box-shadow:inset 0 -3px 0 var(--yel)}
@@ -70,11 +75,11 @@ input:focus,select:focus{outline:2px solid var(--yel);border-color:#e9b200}
 .tara{padding:4px 10px 8px}
 .tara input{font:700 18px "Barlow Condensed",sans-serif;background:#fff8e1;border-color:#f1d98a;text-align:right}
 .tara input.vazia{border-color:var(--bad);background:var(--bad-bg)}
-.pes{list-style:none;margin:0;padding:0 10px;counter-reset:p}
-.pes li{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);padding:1px 0;font:600 19px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.pes{list-style:none;margin:0;padding:0 10px;counter-reset:p;display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:6px}
+.pes li{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:9px;background:#fff;padding:0 0 0 8px;font:600 19px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
 .pes li::before{counter-increment:p;content:counter(p);font:500 12px Barlow,sans-serif;color:var(--mut);width:16px}
 .pes li span{flex:1;text-align:right}
-.pes li .x{width:28px;height:28px;font-size:16px}
+.pes li .x{width:40px;height:40px;font-size:22px;flex:none}
 .add{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px;padding:8px 10px}
 .add input{font:600 18px "Barlow Condensed",sans-serif;text-align:right}
 .add button{border:0;border-radius:9px;background:var(--red);color:#fff;font-size:24px;cursor:pointer;min-height:44px}
@@ -94,6 +99,12 @@ input:focus,select:focus{outline:2px solid var(--yel);border-color:#e9b200}
 .btn.danger.ok{background:var(--bad);color:#fff}
 .msg{font-size:14px;color:var(--ink2)}.msg.ok{color:var(--good);font-weight:600}.msg.err{color:var(--bad);font-weight:600}
 .sticky{display:none}
+.toast.dz{display:flex;gap:14px;align-items:center}
+.toast.dz button{background:none;border:0;color:var(--yel);font:inherit;font-weight:700;cursor:pointer;padding:6px 4px;text-decoration:underline}
+#dlg{z-index:92}.dlg{width:min(440px,100%)}.dlg .mbody{font-size:16px;line-height:1.5}
+.filtro .busca{grid-column:1/-1}
+.tag.pend{background:var(--warn-bg);color:var(--warn)}
+.brand .sh{display:none}
 .toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--dark);color:#fff;padding:11px 16px;border-radius:12px;z-index:100;box-shadow:0 8px 30px #0004;font-weight:600;max-width:90vw}
 .filtro{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px;margin-bottom:12px}
 .resumo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
@@ -162,24 +173,30 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 @media(max-width:640px){.pfil{grid-template-columns:repeat(2,minmax(0,1fr))}.pfil label:first-child{grid-column:1/-1}.qrow{grid-template-columns:minmax(0,1fr) auto}.qrow .div{grid-column:1/-1;order:3}}
 footer{text-align:center;color:var(--mut);font-size:12.5px;padding:0 16px 90px}
 @media(max-width:900px){.lados{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:440px){.brand>div{display:none}}
 @media(max-width:640px){
 .brand b{font-size:14.5px}.brand small{display:none}.brand img{width:22px;height:28px}nav button{padding:6px 9px;font-size:13px;min-height:32px}main{padding-top:10px}
 .meta{padding:10px;gap:8px}.tipos button{min-height:40px;font-size:14px}.formas button{min-height:34px}
-.meta{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,.7fr)}.meta .forn{grid-column:1/-1}.meta input{padding:8px 7px}
+.meta{grid-template-columns:repeat(2,minmax(0,1fr))}.meta .forn{grid-column:1/-1}.meta input{padding:8px 7px}
+.brand .lg{display:none}.brand .sh{display:inline}.brand small{display:none}
+.acoes .salvar-d{display:none}
+.toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 .painel{padding:10px 14px 12px}.nums{gap:6px 12px}.nums .tot .v{font-size:44px}.nums .v{font-size:26px}.bar{margin-top:8px}.notaln{margin-top:6px;font-size:13px}
 .nums{grid-template-columns:repeat(2,minmax(0,1fr))}.nums .tot{grid-column:1/-1;text-align:left;order:-1}
 .filtro,.resumo{grid-template-columns:repeat(2,minmax(0,1fr))}
-.carros{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px;gap:8px}
+.carros{grid-template-columns:minmax(0,1fr);padding:8px;gap:8px}
 .novo{grid-column:1/-1;min-height:48px}
 .sticky{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--dark);color:#fff;box-shadow:0 -2px 0 var(--red);justify-content:space-between;align-items:center;gap:10px;padding:8px max(16px,env(safe-area-inset-left,0px)) calc(8px + env(safe-area-inset-bottom,0px));font-size:13px}
 .sticky b{font:700 30px "Barlow Condensed",sans-serif;white-space:nowrap;color:var(--yel)}
+.sticky .st-l{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.sticky .st-l small{font-size:12.5px;color:#cfc9bd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sticky .sv{flex:none;border:0;border-radius:10px;background:var(--yel);color:var(--dark);font-weight:700;font-size:16px;min-height:48px;padding:0 20px;cursor:pointer}
+.sticky .sv.ok{background:#2f2d29;color:#9fd8b2}
 .lote{grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px}.lote .tot{font-size:20px}
 }
 </style>
 
 <header><div class="hwrap">
-  <div class="brand"><img src="logo.png" alt="Supermercados Bom Dia São Luiz"><div><b>Conferência de Peso</b><small>Bom Dia São Luiz · Araruna</small></div></div>
+  <div class="brand"><img src="logo.png" alt="Supermercados Bom Dia São Luiz"><div><b><span class="lg">Conferência de Peso</span><span class="sh">Conf. Peso</span></b><small>Bom Dia São Luiz · Araruna</small></div></div>
   <nav>
     <button id="tab-conf" data-v="conf" aria-selected="true">Conferência</button>
     <button id="tab-hist" data-v="hist">Histórico</button>
@@ -189,20 +206,21 @@ footer{text-align:center;color:var(--mut);font-size:12.5px;padding:0 16px 90px}
 
 <main class="wrap">
   <section id="v-conf">
+    <div class="topo"><span class="estado" id="estado"></span><button class="btn ghost peq" id="b-nova">+ Nova conferência</button></div>
     <div class="card meta">
       <div class="tipos" id="tipos" role="group" aria-label="Tipo de pesagem"></div>
       <div class="formas" id="formas"></div>
       <label class="f forn">Fornecedor<input id="f-forn" list="dl-forn" placeholder="Nome do fornecedor" autocomplete="off"></label>
+      <label class="f">Nº da NF<input id="f-nf" inputmode="numeric" placeholder="opcional" autocomplete="off"></label>
       <label class="f">Data<input id="f-data" type="date"></label>
-      <label class="f">Peso da nota (kg)<input id="f-nota" inputmode="decimal" placeholder="opcional"></label>
-      <label class="f" title="Tolerância da nota (%)">Toler. %<input id="f-tol" inputmode="decimal"></label>
+      <label class="f">Nota (kg)<input id="f-nota" inputmode="decimal" placeholder="peso da nota"></label>
+      <label class="f">Toler. %<input id="f-tol" inputmode="decimal"></label>
     </div>
     <datalist id="dl-forn"></datalist>
     <div class="painel" id="painel"></div>
     <div class="lados" id="lados"></div>
     <div class="acoes">
-      <button class="btn" id="b-salvar">Salvar conferência</button>
-      <button class="btn ghost" id="b-nova">Nova conferência</button>
+      <button class="btn salvar-d" id="b-salvar">Salvar conferência</button>
       <button class="btn ghost" id="b-pdf">Baixar PDF</button>
       <a class="btn ghost wa" id="b-wa" target="_blank" rel="noopener">WhatsApp</a>
       <span class="msg" id="msg"></span>
@@ -211,6 +229,7 @@ footer{text-align:center;color:var(--mut);font-size:12.5px;padding:0 16px 90px}
 
   <section id="v-hist" hidden>
     <div class="card filtro">
+      <label class="f busca">Pesquisar<input id="h-busca" type="search" placeholder="Fornecedor, nº da NF ou produto" autocomplete="off"></label>
       <label class="f">Fornecedor<select id="h-forn"><option value="">Todos</option></select></label>
       <label class="f">Tipo<select id="h-tipo"><option value="">Todos</option><option value="bov">Bovina (todas)</option><option value="bov-carc">Bovina · carcaça</option><option value="bov-cx">Bovina · caixaria</option><option value="sui">Suína (todas)</option><option value="sui-carc">Suína · carcaça</option><option value="sui-cx">Suína · caixaria</option><option value="ave">Aves</option></select></label>
       <label class="f">De<input id="h-de" type="date"></label>
@@ -233,6 +252,7 @@ footer{text-align:center;color:var(--mut);font-size:12.5px;padding:0 16px 90px}
 <footer>Bom Dia – Conferência de Peso · <span id="onde">conectando…</span> <span id="sairw" hidden>· <button id="sair">Sair</button></span></footer>
 <div class="login" id="login" hidden><form class="card" id="login-f"><img src="logo.png" alt=""><h2>Conferência de Peso</h2><label class="f">E-mail<input id="l-email" type="email" autocomplete="username" required></label><label class="f">Senha<input id="l-senha" type="password" autocomplete="current-password" required></label><button class="btn">Entrar</button><span class="msg err" id="l-msg"></span></form></div>
 <div class="sticky" id="sticky"></div>
+<div class="modal" id="dlg" hidden role="alertdialog" aria-modal="true" aria-labelledby="dlg-t"><div class="mbox dlg"><div class="mbody" id="dlg-t"></div><div class="mft"><span class="esp"></span><button class="btn ghost" id="dlg-n">Cancelar</button><button class="btn" id="dlg-s">OK</button></div></div></div>
 <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="m-tit"><div class="mbox"><div class="mhd"><div><h2 id="m-tit"></h2><div class="sub" id="m-sub"></div></div><button class="x" id="m-x" aria-label="Fechar">×</button></div><div class="mbody" id="m-body"></div><div class="mft"><button class="btn danger" id="m-del">Excluir lote</button><span class="msg" id="m-msg"></span><span class="esp"></span><button class="btn ghost" id="m-pdf">PDF</button><a class="btn ghost wa" id="m-wa" target="_blank" rel="noopener">WhatsApp</a><button class="btn ghost" id="m-fechar">Fechar</button><button class="btn" id="m-edit">Editar</button></div></div></div>
 
 <script src="../config.js"></script>
@@ -258,8 +278,9 @@ const isCx=cf=>temForma(cf)&&cf.forma==='cx';
 const isCarc=cf=>tipoDe(cf)==='bov'&&cf.forma!=='cx';
 const ladosDe=cf=>isCarc(cf)?['T','D']:['U'];
 const nomeTipo=cf=>temForma(cf)?(tipoDe(cf)==='bov'?'Bovina':'Suína')+' · '+(isCx(cf)?'caixaria':'carcaça'):TIPOS[tipoDe(cf)].nome;
-let hist=[];
+let hist=[],histSrv=[];
 let db=null;
+let EU={nome:'',gerente:true};
 /* ===== Histórico online (Supabase do Metas Loja) =====
    Publicado dentro do site Metas Loja (pasta /conferencia/), a página carrega
    ../config.js e usa o mesmo login da loja. Só entra quem é gerente ou tem o
@@ -272,11 +293,9 @@ let store=null,forns=[],dlNs=null;
 const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 
 const carro=(t,p)=>({tara:t??'',pesos:p||[]});
-const novaConf=(t,f)=>(t=TIPOS[t]?t:'bov',{id:null,tipo:t,forma:f||'carc',data:hoje(),forn:'',nota:'',lados:t==='bov'&&f!=='cx'?{T:[carro(),carro()],D:[carro(),carro()]}:{U:[carro(),carro()]}});
-const exemplo=()=>({id:null,exemplo:true,data:hoje(),forn:'',nota:'',lados:{
-  T:[carro('99,5',[171.5,171.8,180.7]),carro('81,8',[164.6,169.4,168])],
-  D:[carro('99,5',[142.7,146,149]),carro('81,8',[129.1,123.6,127.2])]}});
-let conf=LS.get('conf-rascunho2',null)||exemplo();
+const novaConf=(t,f)=>(t=TIPOS[t]?t:'bov',{id:null,tipo:t,forma:f||'carc',data:hoje(),forn:'',nf:'',nota:'',lados:t==='bov'&&f!=='cx'?{T:[carro(),carro()],D:[carro(),carro()]}:{U:[carro(),carro()]}});
+let conf=LS.get('conf-rascunho2',null);
+if(!conf||conf.exemplo)conf=novaConf('bov','carc');
 if(!conf.tipo)conf.tipo='bov';
 
 function calcCarro(c){const t=num(c.tara),tp=isFinite(t)?t:0,bruto=c.pesos.reduce((a,b)=>a+b,0),v=c.pesos.length,tt=tp*v;return{bruto,v,tt,liq:bruto-tt,semTara:!isFinite(t)&&v>0}}
@@ -309,14 +328,24 @@ function renderPainel(){
     <div class="bar"><i class="t" style="width:${r.pT}%"></i><i class="d" style="width:${r.pD}%"></i></div>
     <div class="notaln">${nota}${r.semTara?'<span class="pill">Tem carrinho sem tara</span>':''}</div>`;
   $('b-wa').href=waLink(montaDoc());
-  $('sticky').innerHTML=`<span>${bov?'T '+fmt(r.T.liq)+' · D '+fmt(r.D.liq):nomeTipo(conf)+'<br>'+r.v+' viagens'}</span><b>${fmt(r.liq)} kg</b>`;
+  $('sticky').innerHTML=`<span class="st-l"><small>${bov?'T '+fmt(r.T.liq)+' · D '+fmt(r.D.liq):nomeTipo(conf)+' · '+r.v+' viagens'}</small><b>${fmt(r.liq)} kg</b></span><button class="sv${conf.salvo?' ok':''}" id="s-salvar">${conf.salvo?'Salvo ✓':'Salvar'}</button>`;
+  renderEstado(r);
   for(const L of ladosDe(conf)){const h=document.querySelector(`#lado-${L} .tl`);if(h)h.textContent=fmt(r[L].liq)+' kg';
     conf.lados[L].forEach((c,i)=>{const k=calcCarro(c),el=$(`foot-${L}-${i}`);if(el)el.innerHTML=footHtml(k);const ti=$(`tara-${L}-${i}`);if(ti)ti.classList.toggle('vazia',k.semTara)})}
 }
+function renderEstado(r){r=r||calc(conf);const e=$('estado');let t,c='';
+  if(conf.salvo&&conf.criadoEm){t='Lote salvo'+(conf.forn?' · '+conf.forn:'');c='ok'}
+  else if(conf.criadoEm){t='Editando lote salvo · falta salvar';c='pend'}
+  else if(r.v>0){t='Conferência nova · ainda não salva';c='pend'}
+  else t='Conferência nova';
+  e.textContent=t;e.className='estado '+c;
+  const b=$('b-salvar');if(b)b.textContent=conf.salvo?'Salvo ✓':'Salvar conferência';
+  const sv=$('s-salvar');if(sv){sv.textContent=conf.salvo?'Salvo ✓':'Salvar';sv.classList.toggle('ok',!!conf.salvo)}}
 const footHtml=k=>`<span>Bruto</span><span>${fmt(k.bruto)}</span><span>Viagens</span><span>${k.v}</span><span>Tara total</span><span>−${fmt(k.tt)}</span><div class="liq">Líquido <b>${fmt(k.liq)}</b></div>`;
 
 function render(foco){
-  $('f-data').value=conf.data;$('f-forn').value=conf.forn;$('f-nota').value=conf.nota;$('f-tol').value=fmt(tol,1);
+  $('f-data').value=conf.data;$('f-forn').value=conf.forn;$('f-nf').value=conf.nf||'';$('f-nota').value=conf.nota;$('f-tol').value=fmt(tol,1);
+  $('f-tol').readOnly=!EU.gerente;$('f-tol').title=EU.gerente?'Tolerância da nota (%), vale para toda a loja':'Tolerância definida pelo gerente';
   $('tipos').innerHTML=Object.entries(TIPOS).map(([k,t])=>`<button data-t="${k}" aria-pressed="${k===tipoDe(conf)}">${t.nome}</button>`).join('');
   $('formas').innerHTML=temForma(conf)?`<span>Forma:</span><button data-f="carc" aria-pressed="${!isCx(conf)}">Carcaça</button><button data-f="cx" aria-pressed="${isCx(conf)}">Caixaria</button>`:'';
   $('formas').hidden=!temForma(conf);
@@ -331,9 +360,12 @@ function render(foco){
       <div class="foot" id="foot-${L}-${i}">${footHtml(k)}</div></div>`}).join('')}
     <button class="novo add-carro" data-l="${L}">+ ${uni}</button></div></div>`).join('');
   renderPainel();
-  if(conf.exemplo)msg('Exemplo com os números da sua planilha. Toque em "Nova conferência" para começar.','');
   if(foco){const el=$(foco);if(el)el.focus()}
 }
+function toastDesfazer(t,fn){document.querySelectorAll('.toast.dz').forEach(x=>x.remove());const d=document.createElement('div');d.className='toast dz';d.innerHTML=`<span>${esc(t)}</span><button type="button">Desfazer</button>`;d.querySelector('button').onclick=()=>{d.remove();fn()};document.body.appendChild(d);setTimeout(()=>d.remove(),6000)}
+function confirmar(t,ok){return new Promise(res=>{$('dlg-t').innerHTML=t;$('dlg-s').textContent=ok||'Confirmar';const d=$('dlg');d.hidden=false;document.body.classList.add('trava');
+  const fim=v=>{d.hidden=true;if($('modal').hidden)document.body.classList.remove('trava');res(v)};$('dlg-s').onclick=()=>fim(true);$('dlg-n').onclick=()=>fim(false);$('dlg-s').focus()})}
+$('dlg').addEventListener('click',e=>{if(e.target.id==='dlg')$('dlg-n').click()});
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2800)}
 function msg(t,c){const m=$('msg');if(c==='ok'){toast(t);t=''}m.textContent=t;m.className='msg '+(c||'')}
 function tocou(){delete conf.exemplo;conf.salvo=false;salvaRasc()}
@@ -343,8 +375,10 @@ $('lados').addEventListener('submit',e=>{e.preventDefault();const f=e.target,L=f
 $('lados').addEventListener('input',e=>{const x=e.target;if(x.classList.contains('in-prod')){conf.lados[x.dataset.l][+x.dataset.i].prod=x.value;tocou();return}if(!x.classList.contains('in-tara'))return;conf.lados[x.dataset.l][+x.dataset.i].tara=x.value;tocou();renderPainel()});
 $('lados').addEventListener('keydown',e=>{const x=e.target;if(e.key==='Enter'&&x.classList.contains('in-prod')){e.preventDefault();$(`tara-${x.dataset.l}-${x.dataset.i}`).focus()}if(x.classList.contains('in-tara')&&e.key==='Enter'){e.preventDefault();$(`in-${x.dataset.l}-${x.dataset.i}`).focus()}});
 $('lados').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('form'))return;const L=b.dataset.l,i=+b.dataset.i;
-  if(b.classList.contains('rm-p')){conf.lados[L][i].pesos.splice(+b.dataset.j,1);tocou();render()}
-  else if(b.classList.contains('rm-carro')){const c=conf.lados[L][i];if(c.pesos.length&&b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='?';b.title='Toque de novo para remover';setTimeout(()=>{b.dataset.ok='';b.textContent='×'},2500);return}conf.lados[L].splice(i,1);tocou();render()}
+  if(b.classList.contains('rm-p')){const j=+b.dataset.j,p=conf.lados[L][i].pesos.splice(j,1)[0];tocou();render();
+    toastDesfazer(`Pesagem ${fmt(p)} kg apagada`,()=>{const c=conf.lados[L]&&conf.lados[L][i];if(!c)return;c.pesos.splice(j,0,p);tocou();render()})}
+  else if(b.classList.contains('rm-carro')){const lado=conf.lados[L],c=lado.splice(i,1)[0];tocou();render();
+    if(c.pesos.length||String(c.tara).trim()||c.prod)toastDesfazer(`${isCx(conf)?'Produto':'Carrinho'} ${i+1} removido`,()=>{if(conf.lados[L]!==lado)return;lado.splice(i,0,c);tocou();render()})}
   else if(b.classList.contains('add-carro')){const n=conf.lados[L].length;conf.lados[L].push(carro());tocou();render('tara-'+L+'-'+n)}});
 function muda(nt,nf){const era=isCarc(conf);conf.tipo=nt;conf.forma=nf;const sera=isCarc(conf);
   const lim=a=>a.filter(c=>c.pesos.length||String(c.tara).trim()||c.prod);
@@ -354,13 +388,15 @@ function muda(nt,nf){const era=isCarc(conf);conf.tipo=nt;conf.forma=nf;const ser
 $('tipos').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.t!==tipoDe(conf))muda(b.dataset.t,conf.forma)};
 $('formas').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.f!==(isCx(conf)?'cx':'carc'))muda(tipoDe(conf),b.dataset.f)};
 $('f-data').onchange=e=>{conf.data=e.target.value;tocou()};
-$('f-forn').oninput=e=>{conf.forn=e.target.value;tocou()};
+$('f-forn').oninput=e=>{conf.forn=e.target.value;tocou();renderEstado()};
+$('f-nf').oninput=e=>{conf.nf=e.target.value.trim();tocou();renderEstado()};
 $('f-nota').oninput=e=>{conf.nota=e.target.value;tocou();renderPainel()};
-$('f-tol').oninput=e=>{const v=num(e.target.value);if(isFinite(v)&&v>=0){tol=v;LS.set('tol',tol);renderPainel()}};
-$('b-nova').onclick=()=>{const b=$('b-nova');const r=calc(conf);if(!conf.exemplo&&!conf.salvo&&r.v>0&&b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Descartar sem salvar?';setTimeout(()=>{b.dataset.ok='';b.textContent='Nova conferência'},3000);return}
-  b.dataset.ok='';b.textContent='Nova conferência';conf=novaConf(tipoDe(conf),conf.forma);salvaRasc();msg('');render(isCarc(conf)?'tara-T-0':isCx(conf)?'prod-U-0':'tara-U-0')};
+let tolT=null;
+$('f-tol').oninput=e=>{if(!EU.gerente)return;const v=num(e.target.value);if(isFinite(v)&&v>=0){tol=v;LS.set('tol',tol);renderPainel();clearTimeout(tolT);tolT=setTimeout(()=>{store&&store.salvarTol&&store.salvarTol(tol).then(()=>toast('Tolerância salva para toda a loja'),()=>toast('Não consegui salvar a tolerância online.'))},900)}};
+$('b-nova').onclick=async()=>{const r=calc(conf);if(!conf.salvo&&r.v>0&&!await confirmar('<b>A conferência na tela ainda não foi salva.</b><br>Começar uma nova vai apagar o que foi lançado.','Descartar e começar nova'))return;
+  conf=novaConf(tipoDe(conf),conf.forma);salvaRasc();msg('');render(isCarc(conf)?'tara-T-0':isCx(conf)?'prod-U-0':'tara-U-0')};
 
-function montaDoc(){const r=calc(conf);return{id:conf.id,tipo:tipoDe(conf),forma:temForma(conf)?(isCx(conf)?'cx':'carc'):null,data:conf.data,forn:conf.forn.trim(),nota:conf.nota,tol,lados:JSON.parse(JSON.stringify(conf.lados)),bruto:r.bruto,liq:r.liq,liqT:r.T.liq,liqD:r.D.liq,salvoEm:new Date().toISOString()}}
+function montaDoc(){const r=calc(conf);return{id:conf.id,tipo:tipoDe(conf),forma:temForma(conf)?(isCx(conf)?'cx':'carc'):null,data:conf.data,forn:conf.forn.trim(),nf:String(conf.nf||'').trim(),nota:conf.nota,tol,criadoPor:conf.criadoPor||EU.nome||'',criadoEm:conf.criadoEm||'',editadoPor:conf.id&&conf.criadoEm?EU.nome||'':'',lados:JSON.parse(JSON.stringify(conf.lados)),bruto:r.bruto,liq:r.liq,liqT:r.T.liq,liqD:r.D.liq,salvoEm:new Date().toISOString()}}
 async function registraForn(nome){const n=String(nome||'').trim();if(!n||!store||forns.some(x=>norm(x)===norm(n)))return;await store.salvarForn([...forns,n].sort((a,b)=>a.localeCompare(b,'pt-BR')))}
 function todosForn(){const m=new Map();for(const f of[...forns,...hist.map(h=>h.forn)]){const k=norm(f);if(k&&!m.has(k))m.set(k,String(f).trim())}return[...m.values()].sort((a,b)=>a.localeCompare(b,'pt-BR'))}
 function refreshForn(){const l=todosForn();$('dl-forn').innerHTML=l.map(f=>`<option value="${esc(f)}">`).join('');
@@ -373,19 +409,28 @@ async function salvar(){
   if(isCx(conf)&&conf.lados.U.some(c=>c.pesos.length&&!String(c.prod||'').trim())){msg('Falta a descrição de algum produto.','err');return}
   if(!store){msg('Aguarde, ainda carregando os dados.','err');return}
   const ex=todosForn().find(f=>norm(f)===norm(conf.forn));if(ex&&ex!==conf.forn.trim()){conf.forn=ex;$('f-forn').value=ex}
-  const doc=montaDoc();delete doc.id;
+  const nf=String(conf.nf||'').trim(),nn=num(conf.nota);
+  const dup=hist.find(h=>h.id!==conf.id&&norm(h.forn)===norm(conf.forn)&&(nf?String(h.nf||'').trim()===nf:(h.data===conf.data&&nn>0&&num(h.nota)===nn)));
+  if(dup&&!await confirmar(`<b>Essa nota parece já ter sido conferida.</b><br>${esc(dup.forn)}${dup.nf?' · NF '+esc(dup.nf):''} · ${fdata(dup.data)} · ${fmt(dup.liq)} kg${dup.criadoPor?' · por '+esc(dup.criadoPor):''}<br><br>Salvar mesmo assim?`,'Salvar mesmo assim'))return;
+  const novo=!conf.criadoEm;if(novo){conf.criadoEm=new Date().toISOString();conf.criadoPor=EU.nome||''}
+  const doc=montaDoc();delete doc.id;if(novo)doc.editadoPor='';else doc.editadoEm=doc.salvoEm;
+  const ok=t=>{conf.salvo=true;salvaRasc();renderPainel();msg(t,'ok')};
   try{
     await store.salvar(conf.id,doc);
     registraForn(doc.forn).catch(()=>{});
-    delete conf.exemplo;conf.salvo=true;salvaRasc();msg('Salvo no histórico ✓','ok');
-  }catch(e){msg(e&&e.code==='quota_exceeded'?'Histórico cheio. Apague conferências antigas.':'Não consegui salvar agora. Tente de novo.','err')}
+    ok('Salvo no histórico ✓');
+  }catch(e){
+    if(store.kind==='supa'&&semRede(e)){filaAdd(conf.id,doc);ok('Sem internet: guardado no celular. Envia sozinho quando a internet voltar.')}
+    else{if(novo){conf.criadoEm='';conf.criadoPor=''}msg(e&&e.code==='quota_exceeded'?'Histórico cheio. Apague conferências antigas.':'Não consegui salvar agora. Tente de novo.','err')}}
 }
 $('b-salvar').onclick=salvar;
+$('sticky').addEventListener('click',e=>{if(e.target.closest('#s-salvar')&&!conf.salvo)salvar()});
 $('b-pdf').onclick=()=>{if(calc(conf).v===0){msg('Lance pelo menos uma pesagem.','err');return}pdf(montaDoc())};
 
 function renderHist(){
-  const fo=norm($('h-forn').value),ti=$('h-tipo').value,de=$('h-de').value,ate=$('h-ate').value;
-  const l=hist.filter(h=>(!fo||norm(h.forn)===fo)&&(!ti||(ti.includes('-')?tipoDe(h)===ti.split('-')[0]&&(ti.endsWith('-cx')?isCx(h):!isCx(h)):tipoDe(h)===ti))&&(!de||h.data>=de)&&(!ate||h.data<=ate)).sort((a,b)=>(b.data+b.salvoEm).localeCompare(a.data+a.salvoEm));
+  const fo=norm($('h-forn').value),ti=$('h-tipo').value,de=$('h-de').value,ate=$('h-ate').value,bq=norm($('h-busca').value);
+  const acha=h=>!bq||norm([h.forn,h.nf,fdata(h.data),h.criadoPor,...(h.lados.U||[]).map(c=>c.prod)].join(' ')).includes(bq);
+  const l=hist.filter(h=>acha(h)&&(!fo||norm(h.forn)===fo)&&(!ti||(ti.includes('-')?tipoDe(h)===ti.split('-')[0]&&(ti.endsWith('-cx')?isCx(h):!isCx(h)):tipoDe(h)===ti))&&(!de||h.data>=de)&&(!ate||h.data<=ate)).sort((a,b)=>(b.data+b.salvoEm).localeCompare(a.data+a.salvoEm));
   if(!l.length){$('h-resumo').innerHTML='';$('h-lista').innerHTML=`<div class="empty">${hist.length?'Nenhuma conferência nesse filtro.':'Nenhuma conferência salva ainda. Salve a primeira na aba Conferência.'}</div>`;return}
   const tot=l.reduce((a,h)=>a+h.liq,0),comN=l.filter(h=>num(h.nota)>0),dif=comN.reduce((a,h)=>a+(h.liq-num(h.nota)),0);
   const lb=l.filter(h=>isCarc(h)),tb=lb.reduce((a,h)=>a+h.liq,0),pT=tb>0?lb.reduce((a,h)=>a+h.liqT,0)/tb*100:NaN;
@@ -394,9 +439,9 @@ function renderHist(){
   $('h-lista').innerHTML=`<div class="lotes">${l.map(h=>{
     const n=num(h.nota),tem=n>0,d=h.liq-n,dp=d/n*100,t=isFinite(h.tol)?h.tol:tol,fora=tem&&Math.abs(dp)>t,pt=h.liq>0?h.liqT/h.liq*100:0,prods=isCx(h)?(h.lados.U||[]).map(c=>c.prod).filter(Boolean).join(', '):'';
     const [y,m,dd]=(h.data||'').split('-');
-    return`<button class="lote" data-id="${esc(h.id)}"><span class="day">${esc(dd)}<small>${MES[+m-1]||''}</small></span><span class="fo">${esc(h.forn)}</span><span class="tot">${fmt(h.liq)} kg<small>${tem?`<span class="pill ${fora?'':'ok'}">${d>=0?'+':''}${fmt(d)} kg</span>`:'líquido'}</small></span><span class="info"><span class="tag">${nomeTipo(h)}</span>${isCarc(h)?`<span>T ${fmt(pt,0)}% · D ${fmt(100-pt,0)}%</span>`:''}${prods?`<span class="prods">${esc(prods)}</span>`:''}</span></button>`}).join('')}</div><p class="hint">Toque num lote para ver os detalhes, editar ou excluir.</p>`;
+    return`<button class="lote" data-id="${esc(h.id)}"><span class="day">${esc(dd)}<small>${MES[+m-1]||''}</small></span><span class="fo">${esc(h.forn)}</span><span class="tot">${fmt(h.liq)} kg<small>${tem?`<span class="pill ${fora?'':'ok'}">${d>=0?'+':''}${fmt(d)} kg</span>`:'líquido'}</small></span><span class="info"><span class="tag">${nomeTipo(h)}</span>${h.pendente?'<span class="tag pend">aguardando internet</span>':''}${h.nf?`<span>NF ${esc(h.nf)}</span>`:''}${h.criadoPor?`<span>por ${esc(h.criadoPor)}</span>`:''}${isCarc(h)?`<span>T ${fmt(pt,0)}% · D ${fmt(100-pt,0)}%</span>`:''}${prods?`<span class="prods">${esc(prods)}</span>`:''}</span></button>`}).join('')}</div><p class="hint">Toque num lote para ver os detalhes${EU.gerente?', editar ou excluir':' ou editar'}.</p>`;
 }
-['h-forn','h-tipo','h-de','h-ate'].forEach(i=>$(i).oninput=renderHist);
+['h-busca','h-forn','h-tipo','h-de','h-ate'].forEach(i=>$(i).oninput=renderHist);
 let aberto=null;
 function abrir(id){const h=hist.find(x=>x.id===id);if(!h)return;aberto=id;
   const n=num(h.nota),tem=n>0,d=h.liq-n,dp=d/n*100,t=isFinite(h.tol)?h.tol:tol,fora=tem&&Math.abs(dp)>t,cx=isCx(h),pt=h.liq>0?h.liqT/h.liq*100:0;
@@ -405,7 +450,8 @@ function abrir(id){const h=hist.find(x=>x.id===id);if(!h)return;aberto=id;
     const ls=cs.map(c=>{const k=calcCarro(c);v+=k.v;return{c,k}}),liqL=ls.reduce((a,x)=>a+x.k.liq,0);
     return`<h3>${L==='U'?(cx?'Produtos':'Carrinhos'):NOMES[L]}<span>${fmt(liqL)} kg</span></h3><div class="scroll"><table><thead><tr><th>${cx?'Produto':'Carrinho'}</th><th class="n">Tara</th><th class="n">Viagens</th><th class="n">Bruto</th><th class="n">Líquido</th></tr></thead><tbody>${ls.map(({c,k},i)=>`<tr><td>${cx?esc(c.prod||'Produto '+(i+1)):'Carrinho '+(i+1)}<div class="pl">${c.pesos.map(p=>fmt(p)).join(' · ')}</div></td><td class="n">${esc(c.tara??'')}</td><td class="n">${k.v}</td><td class="n">${fmt(k.bruto)}</td><td class="n"><b>${fmt(k.liq)}</b></td></tr>`).join('')}</tbody></table></div>`}).join('');
   $('m-tit').textContent=h.forn;
-  $('m-sub').innerHTML=`<span>${fdata(h.data)}</span><span class="tag">${nomeTipo(h)}</span>`;
+  $('m-sub').innerHTML=`<span>${fdata(h.data)}</span><span class="tag">${nomeTipo(h)}</span>${h.nf?`<span>NF ${esc(h.nf)}</span>`:''}${h.criadoPor?`<span>Conferido por <b>${esc(h.criadoPor)}</b></span>`:''}${h.editadoPor&&h.editadoPor!==h.criadoPor?`<span>Editado por <b>${esc(h.editadoPor)}</b></span>`:''}${h.pendente?'<span class="tag pend">aguardando internet</span>':''}`;
+  $('m-del').hidden=!EU.gerente;
   $('m-body').innerHTML=`<div class="mstats"><div>Bruto<b>${fmt(h.bruto)} kg</b></div><div>Tara total<b>${fmt(h.bruto-h.liq)} kg</b></div><div class="liq">Líquido<b>${fmt(h.liq)} kg</b></div>${isCarc(h)?`<div>Traseiro x dianteiro<b>${fmt(pt,0)}% / ${fmt(100-pt,0)}%</b></div>`:''}<div>Nota<b>${tem?fmt(n)+' kg':'–'}</b></div>${tem?`<div>Diferença<b class="${fora?'bad':'good'}">${d>=0?'+':''}${fmt(d)} kg</b>${d>=0?'+':''}${fmt(dp,2)}%</div>`:''}</div>${blocos||'<p class="hint">Sem pesagens.</p>'}`;
   $('m-wa').href=waLink(h);
   resetBtns();$('modal').hidden=false;document.body.classList.add('trava');$('m-fechar').focus()}
@@ -417,12 +463,13 @@ $('m-x').onclick=fechar;$('m-fechar').onclick=fechar;
 $('modal').addEventListener('click',e=>{if(e.target.id==='modal')fechar()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').hidden)fechar()});
 $('m-del').onclick=async()=>{const b=$('m-del');if(b.dataset.ok!=='1'){b.dataset.ok='1';b.classList.add('ok');b.textContent='Confirmar exclusão';$('m-msg').textContent='Não dá para desfazer.';return}
-  const id=aberto;try{await store.excluir(id);
-    if(conf.id===id){conf.id=null;conf.salvo=false;salvaRasc()}fechar();renderHist()}catch(_){$('m-msg').textContent='Não consegui excluir. Tente de novo.'}};
-$('m-edit').onclick=()=>{const h=hist.find(x=>x.id===aberto);if(!h)return;const e=$('m-edit'),r=calc(conf);
-  if(!conf.exemplo&&!conf.salvo&&r.v>0&&conf.id!==h.id&&e.dataset.ok!=='1'){e.dataset.ok='1';e.textContent='Substituir conferência aberta?';$('m-msg').textContent='Tem uma conferência não salva na tela.';return}
+  const id=aberto;if(filaTem(id)){filaDel(id);if(conf.id===id){conf.id=null;conf.salvo=false;salvaRasc()}fechar();return}
+  try{await store.excluir(id);
+    if(conf.id===id){conf.id=null;conf.salvo=false;salvaRasc()}fechar();renderHist()}catch(_){$('m-msg').textContent=EU.gerente?'Não consegui excluir. Tente de novo.':'Só o gerente pode excluir.'}};
+$('m-edit').onclick=async()=>{const h=hist.find(x=>x.id===aberto);if(!h)return;const r=calc(conf);
+  if(!conf.salvo&&r.v>0&&conf.id!==h.id&&!await confirmar('<b>Tem uma conferência não salva na tela.</b><br>Abrir este lote para editar vai descartar o que foi lançado.','Descartar e editar'))return;
   const L=JSON.parse(JSON.stringify(h.lados));for(const k of Object.keys(L))L[k]=L[k].map(c=>({prod:c.prod||'',tara:c.tara??(c.taraPeso!=null?fmt(c.taraPeso):''),pesos:c.pesos}));
-  conf={id:h.id,tipo:tipoDe(h),forma:h.forma||'carc',data:h.data,forn:h.forn,nota:h.nota||'',lados:L,salvo:true};salvaRasc();fechar();show('conf');render();msg('Editando lote salvo. Salve de novo para gravar as mudanças.','')};
+  conf={id:h.id,tipo:tipoDe(h),forma:h.forma||'carc',data:h.data,forn:h.forn,nf:h.nf||'',nota:h.nota||'',lados:L,salvo:true,criadoPor:h.criadoPor||'',criadoEm:h.criadoEm||h.salvoEm||''};salvaRasc();fechar();show('conf');render();msg('Editando lote salvo. Salve de novo para gravar as mudanças.','')};
 
 function show(v){for(const k of['conf','hist','painel']){$('v-'+k).hidden=k!==v;$('tab-'+k).setAttribute('aria-selected',k===v)}$('sticky').style.visibility=v==='conf'?'visible':'hidden';if(v==='hist')renderHist();if(v==='painel')renderQuebra();window.scrollTo(0,0)}
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};
@@ -461,7 +508,7 @@ function renderQuebra(){
 function partes(h){const cx=isCx(h);const out=[];for(const L of(isCarc(h)?['T','D']:['U'])){const cs=(h.lados[L]||[]).filter(c=>c.pesos.length);if(!cs.length)continue;
   const ls=cs.map((c,i)=>({nome:cx?(String(c.prod||'').trim()||'Produto '+(i+1)):'Carrinho '+(i+1),tara:String(c.tara??''),pesos:c.pesos,...calcCarro(c)}));out.push({nome:L==='U'?(cx?'Produtos':'Carrinhos'):NOMES[L],liq:ls.reduce((a,x)=>a+x.liq,0),ls})}return out}
 function textoWA(h){const n=num(h.nota),tem=n>0,d=h.liq-n,ps=partes(h);
-  const L=['*Conferência de Peso · Bom Dia São Luiz*','Fornecedor: '+(h.forn||'–'),'Data: '+fdata(h.data)+' · '+nomeTipo(h),''];
+  const L=['*Conferência de Peso · Bom Dia São Luiz*','Fornecedor: '+(h.forn||'–')+(h.nf?' · NF '+h.nf:''),'Data: '+fdata(h.data)+' · '+nomeTipo(h)];if(h.criadoPor)L.push('Conferido por: '+h.criadoPor);L.push('');
   for(const p of ps){if(isCx(h))p.ls.forEach(x=>L.push(`${x.nome}: ${fmt(x.liq)} kg (${x.v} viag.)`));else L.push(`${p.nome}: ${fmt(p.liq)} kg`)}
   L.push('',`Bruto: ${fmt(h.bruto)} kg · Tara: ${fmt(h.bruto-h.liq)} kg`,`*Líquido: ${fmt(h.liq)} kg*`);
   if(tem)L.push(`Nota: ${fmt(n)} kg · Diferença: ${d>=0?'+':''}${fmt(d)} kg (${d>=0?'+':''}${fmt(d/n*100,2)}%)`);
@@ -472,7 +519,7 @@ function pdf(h){const J=window.jspdf&&window.jspdf.jsPDF;if(!J){toast('O PDF ain
   const T=(t,x,yy,o)=>d.text(String(t),x,yy,o);
   d.setFillColor(22,21,20);d.rect(0,0,W,24,'F');d.setFillColor(212,33,39);d.rect(0,24,W,1.2,'F');
   d.setTextColor(255,255,255);d.setFont('helvetica','bold');d.setFontSize(16);T('Conferência de Peso',M,12);d.setFont('helvetica','normal');d.setFontSize(10);T('Bom Dia São Luiz · Araruna',M,18.5);
-  d.setTextColor(27,26,24);y=36;d.setFont('helvetica','bold');d.setFontSize(14);T(h.forn||'–',M,y);d.setFont('helvetica','normal');d.setFontSize(10);d.setTextColor(85,82,76);T(fdata(h.data)+' · '+nomeTipo(h),M,y+6);
+  d.setTextColor(27,26,24);y=36;d.setFont('helvetica','bold');d.setFontSize(14);T(h.forn||'–',M,y);d.setFont('helvetica','normal');d.setFontSize(10);d.setTextColor(85,82,76);T(fdata(h.data)+' · '+nomeTipo(h)+(h.nf?' · NF '+h.nf:'')+(h.criadoPor?' · Conferido por '+h.criadoPor:''),M,y+6);
   y+=14;const kp=[['Bruto',fmt(h.bruto)+' kg'],['Tara total',fmt(h.bruto-h.liq)+' kg'],['Líquido',fmt(h.liq)+' kg']];
   if(isCarc(h)&&h.liq>0)kp.push(['Traseiro x dianteiro',fmt(h.liqT/h.liq*100,0)+'% / '+fmt(h.liqD/h.liq*100,0)+'%']);
   if(tem){kp.push(['Nota',fmt(n)+' kg']);kp.push(['Diferença',(dif>=0?'+':'')+fmt(dif)+' kg ('+(dif>=0?'+':'')+fmt(dif/n*100,2)+'%)'])}
@@ -502,13 +549,16 @@ function storeLocal(){let cb=null,fcb=null;return{kind:'local',
   async salvar(id,doc){const h=LS.get('hist-local',[]).filter(x=>x.id!==id);h.push({id,...doc});LS.set('hist-local',h);cb&&cb(h)},
   async excluir(id){const h=LS.get('hist-local',[]).filter(x=>x.id!==id);LS.set('hist-local',h);cb&&cb(h)},
   assinarForn(f){fcb=f;f(LS.get('forn-local',[]))},
-  async salvarForn(l){LS.set('forn-local',l);fcb&&fcb(l)}}}
+  async salvarForn(l){LS.set('forn-local',l);fcb&&fcb(l)},
+  async lerTol(){return null},async salvarTol(){}}}
 function storeClaude(db){return{kind:'claude',
   assinar(f){db.collection('conferencias').orderBy('data','desc').limit(1000).onSnapshot(s=>f(s.docs.map(d=>({id:d.id,...d.data()}))),()=>{})},
   salvar:(id,doc)=>db.collection('conferencias').doc(id).set(doc),
   excluir:id=>db.collection('conferencias').doc(id).delete(),
   assinarForn(f){db.doc('config/fornecedores').onSnapshot(s=>{const d=s.exists?s.data():null;f(d&&Array.isArray(d.lista)?d.lista:[])},()=>{})},
-  salvarForn:l=>db.doc('config/fornecedores').set({lista:l})}}
+  salvarForn:l=>db.doc('config/fornecedores').set({lista:l}),
+  async lerTol(){const s=await db.doc('config/tolerancia').get();return s.exists?Number(s.data().valor):null},
+  salvarTol:v=>db.doc('config/tolerancia').set({valor:v})}}
 function storeSupa(sb){let cb=null,fcb=null;
   const carrega=async()=>{const{data,error}=await sb.from('peso_conferencias').select('id,dados').order('data',{ascending:false}).limit(2000);if(error)throw error;cb&&cb(data.map(r=>({...r.dados,id:r.id})))};
   const carregaF=async()=>{const{data,error}=await sb.from('peso_fornecedores').select('nome').order('nome');if(!error&&fcb)fcb(data.map(r=>r.nome))};
@@ -518,7 +568,9 @@ function storeSupa(sb){let cb=null,fcb=null;
   async salvar(id,doc){const{error}=await sb.from('peso_conferencias').upsert({id,data:doc.data,forn:doc.forn,tipo:doc.tipo,dados:doc,salvo_em:doc.salvoEm});if(error)throw error;await carrega()},
   async excluir(id){const{error}=await sb.from('peso_conferencias').delete().eq('id',id);if(error)throw error;await carrega()},
   assinarForn(f){fcb=f;carregaF()},
-  async salvarForn(l){const novos=l.filter(x=>!forns.includes(x));if(novos.length)await sb.from('peso_fornecedores').upsert(novos.map(nome=>({nome})),{onConflict:'nome',ignoreDuplicates:true});await carregaF()}}}
+  async salvarForn(l){const novos=l.filter(x=>!forns.includes(x));if(novos.length)await sb.from('peso_fornecedores').upsert(novos.map(nome=>({nome})),{onConflict:'nome',ignoreDuplicates:true});await carregaF()},
+  async lerTol(){const{data,error}=await sb.from('peso_config').select('valor').eq('chave','tolerancia').maybeSingle();if(error||!data)return null;return Number(data.valor)},
+  async salvarTol(v){const{error}=await sb.from('peso_config').upsert({chave:'tolerancia',valor:v});if(error)throw error}}}
 const carregaJS=src=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=no;document.head.appendChild(e)});
 const temAcesso=p=>!!p&&(p.papel==='gerente'||(p.apps||[]).includes('conferencia_peso'));
 const pedeLogin=(sb,aviso)=>{$('login').hidden=false;$('l-msg').textContent=aviso||'';$('l-email').focus();
@@ -529,13 +581,28 @@ async function entraSupa(){
   let{data:{session}}=await sb.auth.getSession(),aviso='';
   for(;;){
     if(!session)session=await pedeLogin(sb,aviso);
-    const{data:p,error}=await sb.from('perfis').select('papel,apps').eq('id',session.user.id).maybeSingle();
+    const{data:p,error}=await sb.from('perfis').select('papel,apps,nome').eq('id',session.user.id).maybeSingle();
     if(error)throw error;
-    if(temAcesso(p))break;
+    if(temAcesso(p)){EU={nome:String(p.nome||session.user.email||'').trim(),gerente:p.papel==='gerente'};break}
     await sb.auth.signOut({scope:'local'});session=null;
     aviso='Seu usuário não tem acesso à Conferência de Peso. Peça ao gerente para liberar no cadastro de usuários do Metas Loja.'}
   $('sairw').hidden=false;$('sair').onclick=async()=>{await sb.auth.signOut({scope:'local'});location.reload()};
   return sb}
+
+/* ===== Sem internet: fila no celular ===== */
+const FILA='fila-peso';
+const semRede=e=>!navigator.onLine||/fetch|network|load failed|timeout|aborted/i.test(String(e&&(e.message||e)));
+const filaTem=id=>LS.get(FILA,[]).some(x=>x.id===id);
+function mostraHist(){const f=LS.get(FILA,[]),ids=new Set(f.map(x=>x.id));hist=[...histSrv.filter(x=>!ids.has(x.id)),...f.map(x=>({...x.doc,id:x.id,pendente:true}))];refreshForn();renderHist();if(!$('v-painel').hidden)renderQuebra()}
+function filaAdd(id,doc){LS.set(FILA,[...LS.get(FILA,[]).filter(x=>x.id!==id),{id,doc}]);mostraHist()}
+function filaDel(id){LS.set(FILA,LS.get(FILA,[]).filter(x=>x.id!==id));mostraHist()}
+let enviando=false;
+async function enviaFila(){if(enviando||!store||store.kind!=='supa')return;const f=LS.get(FILA,[]);if(!f.length)return;enviando=true;let n=0;
+  try{for(const x of f){try{await store.salvar(x.id,x.doc);filaDel(x.id);registraForn(x.doc.forn).catch(()=>{});n++}catch(e){if(semRede(e))break}}}finally{enviando=false}
+  if(n)toast(n===1?'Conferência guardada no celular foi enviada ✓':n+' conferências guardadas no celular foram enviadas ✓')}
+window.addEventListener('online',()=>enviaFila());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)enviaFila()});
+setInterval(()=>{if(navigator.onLine)enviaFila()},30000);
 
 render();renderHist();
 (async()=>{
@@ -545,8 +612,10 @@ render();renderHist();
     try{dlNs=await window.claude?.use?.('downloads')}catch(_){dlNs=null}}
   store=sb?storeSupa(sb):db?storeClaude(db):storeLocal();
   $('onde').textContent=store.kind==='local'?'dados salvos só neste aparelho':'dados salvos na nuvem, iguais no celular e no computador';
-  store.assinar(h=>{hist=h;refreshForn();renderHist();if(!$('v-painel').hidden)renderQuebra()});
+  store.assinar(h=>{histSrv=h;mostraHist()});
   store.assinarForn(l=>{forns=l;refreshForn()});
+  try{const t=await store.lerTol();if(t!=null&&isFinite(t)){tol=t;LS.set('tol',tol)}}catch(_){}
+  render();enviaFila();
 })();
 }
 </script>
