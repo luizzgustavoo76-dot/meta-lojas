@@ -9,6 +9,7 @@ const br = iso => iso ? iso.split('-').reverse().join('/') : '';
 const diaSem = iso => { const [y, m, d] = iso.split('-').map(Number); return ['dom','seg','ter','qua','qui','sex','sáb'][new Date(y, m - 1, d).getDay()]; };
 const BRL = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
 const reais = c => BRL.format((Number(c) || 0) / 100);
+const valorTxt = c => c > 0 ? reais(c) : 'sem valor';
 const centavos = s => { s = String(s || '').trim().replace(/[^\d,.-]/g, ''); if (!s) return NaN; if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if ((s.match(/\./g) || []).length > 1) s = s.replace(/\./g, ''); const v = Math.round(parseFloat(s) * 100); return isFinite(v) ? v : NaN; };
 const fmtCnpj = c => String(c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
 const fmtChave = k => String(k || '').replace(/(\d{4})(?=\d)/g, '$1 ');
@@ -103,7 +104,25 @@ function render() {
   if (r.v !== 'lote' && S.unLote) { S.unLote(); S.unLote = null; S.loteId = null; S.lote = null; S.desenhado = null; }
   if (r.v === 'lote') { if (S.loteId === r.id && S.lote !== undefined && document.getElementById('lPdf')) return; return vLote(r.id); }
   if (!S.ready.lotes || !S.ready.mot) return;
+  // os dados chegam ao vivo (outra pessoa lançando nota): redesenhar sem apagar o que está sendo digitado
+  const chave = r.v + (r.v === 'cadastros' ? ':' + S.cadTab : ''), g = S.vista === chave ? guardaCampos() : null; S.vista = chave;
   if (r.v === 'lotes') vLotes(); else if (r.v === 'relatorios') vRel(); else vCad();
+  if (g) voltaCampos(g);
+}
+function guardaCampos() {
+  const v = $('#view'), campos = {}, a = document.activeElement;
+  v.querySelectorAll('input[id],select[id],textarea[id]').forEach(e => { if (e.type !== 'file') campos[e.id] = e.value; });
+  let foco = null; if (a && a.id && v.contains(a)) { foco = {id: a.id}; try { foco.ini = a.selectionStart; foco.fim = a.selectionEnd; } catch (e) {} }
+  return {campos, foco};
+}
+function voltaCampos(g) {
+  for (const [id, val] of Object.entries(g.campos)) {
+    const e = document.getElementById(id); if (!e || e.value === val) continue;
+    if (e.tagName === 'SELECT' && ![...e.options].some(o => o.value === val)) continue;
+    e.value = val;
+  }
+  const f = g.foco && document.getElementById(g.foco.id);
+  if (f) { f.focus(); try { if (g.foco.ini != null) f.setSelectionRange(g.foco.ini, g.foco.fim); } catch (e) {} }
 }
 
 /* ---------- tela: lotes ---------- */
@@ -282,7 +301,7 @@ function achaNotas(lotes, num) {
 function mostraBusca(res, num, tudo) {
   const o = $('#bOut'); if (!o) return;
   o.innerHTML = res.length ? res.map(({id, l, n}) => `<a class="lote" href="#lote-${esc(id)}"><div class="day">${esc(br(l.data).slice(0, 5))}<small>${esc(diaSem(l.data))}</small></div>
-      <div><h3>Nota ${esc(n.numero)} · ${esc(fornNome(n))}</h3></div><div class="tot">${esc(reais(n.valor))}</div>
+      <div><h3>Nota ${esc(n.numero)} · ${esc(fornNome(n))}</h3></div><div class="tot">${esc(valorTxt(n.valor))}</div>
       <div class="muted">Lote de ${esc(br(l.data))} · motorista ${esc(l.motoristaNome)}</div><div></div></a>`).join('')
     : `<p class="muted" style="margin:0">Nenhuma nota ${esc(num)} ${tudo ? 'em nenhum lote' : 'nos últimos 6 meses'}.</p>${tudo ? '' : '<button class="btn sm" id="bTudo">Procurar em todos os lotes</button>'}`;
   const bt = $('#bTudo'); if (bt) bt.onclick = async () => {
@@ -365,9 +384,9 @@ function desenhaLote() {
     ${ns.length ? `<table class="stack"><thead><tr><th>Nota</th><th>Fornecedor</th><th>Emissão</th><th class="n">Valor</th>${aberto ? '<th></th>' : ''}</tr></thead><tbody>
       ${ns.map(n => `<tr><td><b>${esc(n.numero)}</b> <span class="muted">série ${esc(n.serie)}</span>${n.obs ? `<br><span class="muted">Obs: ${esc(n.obs)}</span>` : ''}</td><td>${esc(fornNome(n))}<br><span class="muted">${esc(fmtCnpj(n.cnpj))}</span></td><td>${esc(br(n.emissao))}${idade(l.data, n.emissao) > VELHA ? ` <span class="pill velha">velha · ${idade(l.data, n.emissao)} dias</span>` : ''}${n.por ? `<br><span class="muted" data-por="${esc(n.por)}"></span>` : ''}</td><td class="n">${n.valor > 0 || !aberto ? esc(n.valor > 0 ? reais(n.valor) : 'sem valor') : `<input class="vIn" data-val="${esc(n.chave)}" inputmode="decimal" placeholder="Valor R$" aria-label="Valor da nota ${esc(n.numero)}" autocomplete="off">`}</td>${aberto ? `<td class="n"><button class="btn ghost sm" data-ed="${esc(n.chave)}" aria-label="Editar nota ${esc(n.numero)}">Editar</button><button class="btn ghost sm" data-del="${esc(n.chave)}" aria-label="Remover nota ${esc(n.numero)}">Remover</button></td>` : ''}</tr>`).join('')}
       </tbody><tfoot><tr><td colspan="3">Total (${ns.length})</td><td class="n">${esc(reais(totalDe(l)))}</td>${aberto ? '<td></td>' : ''}</tr></tfoot></table>` : '<div class="empty">Nenhuma nota neste lote ainda.</div>'}
-    ${(() => { const lx = Object.entries(l.lixo || {}).filter(([, x]) => x && Date.now() - x.removidoEm < LIXO_DIAS * 864e5); return lx.length && aberto ? `<details class="sec"><summary>Lixeira deste lote (${lx.length})</summary>${lx.map(([k, x]) => `<div class="list-row"><div class="grow"><b>${esc(x.numero)}</b> · ${esc(fornNome(x))} · ${esc(reais(x.valor))}<br><span class="muted">removida em ${esc(new Date(x.removidoEm).toLocaleDateString('pt-BR'))}</span></div><button class="btn sm" data-desf="${esc(k)}">Desfazer</button></div>`).join('')}</details>` : ''; })()}
+    ${(() => { const lx = Object.entries(l.lixo || {}).filter(([, x]) => x && Date.now() - x.removidoEm < LIXO_DIAS * 864e5); return lx.length && aberto ? `<details class="sec"><summary>Lixeira deste lote (${lx.length})</summary>${lx.map(([k, x]) => `<div class="list-row"><div class="grow"><b>${esc(x.numero)}</b> · ${esc(fornNome(x))} · ${esc(valorTxt(x.valor))}<br><span class="muted">removida em ${esc(new Date(x.removidoEm).toLocaleDateString('pt-BR'))}</span></div><button class="btn sm" data-desf="${esc(k)}">Desfazer</button></div>`).join('')}</details>` : ''; })()}
     <details class="sec"><summary>Histórico do lote</summary><div id="lHist"><p class="muted">Carregando…</p></div></details>
-    <div class="row" style="padding:14px 16px;border-top:1px solid var(--line)">
+    <div class="row" style="padding:14px 16px;border-top:1px solid var(--line);align-items:stretch">
       ${S.podeEscrever && !l.excluido ? `<button class="btn pri" id="lConc"${ns.length ? '' : ' disabled'}>Concluir lote</button>` : ''}
       <button class="btn${S.podeEscrever && !l.excluido ? '' : ' pri'}" id="lPdf"${ns.length ? '' : ' disabled'}>Baixar PDF do lote</button>
       <button class="btn" id="lXls"${ns.length ? '' : ' disabled'}>Baixar Excel</button>
@@ -407,7 +426,7 @@ function desenhaLote() {
   document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => {
     const k = b.dataset.ed, n = l.notas[k], mm = mesDe(NFScan.parse(k));
     abreModal(`<h2>Editar nota ${esc(n.numero)}</h2><p class="muted" style="margin:0">${esc(fornNome(n))}</p>
-      <div><label for="eValor">Valor total (R$)</label><input id="eValor" inputmode="decimal" value="${esc(((n.valor || 0) / 100).toFixed(2).replace('.', ','))}"></div>
+      <div><label for="eValor">Valor total (R$)</label><input id="eValor" inputmode="decimal" placeholder="0,00" value="${n.valor > 0 ? esc((n.valor / 100).toFixed(2).replace('.', ',')) : ''}"></div>
       ${S.fornecedores[n.cnpj] ? '' : '<div><label for="eForn">Nome do fornecedor (novo)</label><input id="eForn" maxlength="80"></div>'}
       <div><label for="eEmis">Data de emissão (opcional)</label><input id="eEmis" type="date" min="${mm.ini}" max="${mm.fim}" value="${esc(n.emissao || '')}"></div>
       <div><label for="eObs2">Observação</label><input id="eObs2" maxlength="80" value="${esc(n.obs || '')}"></div>
@@ -415,7 +434,7 @@ function desenhaLote() {
         const v = centavos($('#eValor').value), e = $('#eEmis').value, ob = $('#eObs2').value.trim(), dest = $('#eLote').value;
         if (!(v > 0)) { toast('Digite o valor da nota.'); return false; }
         const ef = $('#eForn'); if (ef && ef.value.trim()) S.db.doc('fornecedores/' + n.cnpj).set({nome: ef.value.trim(), cnpj: n.cnpj, criadoEm: Date.now()}).catch(falhou);
-        const mud = []; if (v !== n.valor) mud.push(`valor ${reais(n.valor)} → ${reais(v)}`); if (e !== n.emissao) mud.push(`emissão ${br(n.emissao)} → ${br(e)}`); if (ob !== (n.obs || '')) mud.push('observação');
+        const mud = []; if (v !== n.valor) mud.push(`valor ${valorTxt(n.valor)} → ${reais(v)}`); if (e !== n.emissao) mud.push(`emissão ${br(n.emissao)} → ${br(e)}`); if (ob !== (n.obs || '')) mud.push('observação');
         if (dest === id) { if (!mud.length) return; S.db.doc('lotes/' + id).update({notas: {[k]: {valor: v, emissao: e, obs: ob}}, hist: H(`Editou a nota ${n.numero}: ${mud.join(', ')}`)}).then(() => toast('Nota atualizada.')).catch(falhou); return; }
         const nova = {...n, valor: v, emissao: e, obs: ob}; delete nova.chave;
         const dl = S.lotes[dest] || {}, dTxt = `${br(dl.data)} · ${dl.motoristaNome || ''}`;
@@ -424,9 +443,9 @@ function desenhaLote() {
   });
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     const k = b.dataset.del, n = l.notas[k];
-    if (!(await confirmar(`Remover a nota ${n.numero} (${reais(n.valor)}) deste lote?`, 'Remover'))) return;
+    if (!(await confirmar(`Remover a nota ${n.numero} (${valorTxt(n.valor)}) deste lote?`, 'Remover'))) return;
     const lx = {...n, removidoPor: S.uid || '', removidoEm: Date.now()}; delete lx.chave;
-    S.db.doc('lotes/' + id).update({notas: {[k]: null}, lixo: {[k]: lx}, hist: H(`Removeu a nota ${n.numero} (${reais(n.valor)})`)}).then(() => toast('Nota removida. Dá pra desfazer na lixeira do lote.')).catch(falhou);
+    S.db.doc('lotes/' + id).update({notas: {[k]: null}, lixo: {[k]: lx}, hist: H(`Removeu a nota ${n.numero} (${valorTxt(n.valor)})`)}).then(() => toast('Nota removida. Dá pra desfazer na lixeira do lote.')).catch(falhou);
   });
   document.querySelectorAll('[data-desf]').forEach(b => b.onclick = () => {
     const k = b.dataset.desf, x = l.lixo[k]; const d = procuraDup(k);
@@ -955,6 +974,7 @@ async function pdfPeriodo() {
 /* ---------- tela: cadastros ---------- */
 function vCad() {
   const w = S.podeEscrever, tab = S.cadTab;
+  S.vista = 'cadastros:' + tab;
   const tabs = [['loja', 'Loja'], ['motoristas', 'Motoristas'], ['cidades', 'Cidades'], ['fornecedores', 'Fornecedores'], ['usuarios', 'Usuários'], ['lixeira', 'Lixeira'], ['backup', 'Backup']];
   if (tab === 'usuarios' || tab === 'lixeira' || tab === 'backup' || tab === 'loja') return vCadExtra(tabs, tab);
   const lista = (col, titulo, ajuda, ph) => {
@@ -1054,7 +1074,7 @@ function vCadExtra(tabs, tab) {
       const notas = []; Object.entries(S.lotes).forEach(([id, l]) => Object.entries(l.lixo || {}).forEach(([k, x]) => { if (x && x.removidoEm >= lim) notas.push({id, l, k, x}); }));
       const o = $('#lxOut'); if (!o) return;
       o.innerHTML = `<h3>Lotes excluídos</h3>${vivos.length ? vivos.map(([id, l]) => `<div class="list-row"><div class="grow"><b>${esc(br(l.data))} · ${esc(l.motoristaNome)}</b>${l.cidadeNome ? ' · ' + esc(l.cidadeNome) : ''}<br><span class="muted">${notasDe(l).length} notas · ${esc(reais(totalDe(l)))} · excluído em ${esc(new Date(l.excluidoEm).toLocaleDateString('pt-BR'))}</span></div><a class="btn sm" href="#lote-${esc(id)}">Abrir</a>${w ? `<button class="btn sm pri" data-rl="${esc(id)}">Restaurar</button>` : ''}</div>`).join('') : '<p class="muted">Nenhum lote na lixeira.</p>'}
-        <h3 style="margin-top:14px">Notas removidas</h3>${notas.length ? notas.map(({id, l, x}) => `<div class="list-row"><div class="grow"><b>${esc(x.numero)}</b> · ${esc(fornNome(x))} · ${esc(reais(x.valor))}<br><span class="muted">do lote ${esc(br(l.data))} · ${esc(l.motoristaNome)} · removida em ${esc(new Date(x.removidoEm).toLocaleDateString('pt-BR'))}</span></div><a class="btn sm" href="#lote-${esc(id)}">Ver no lote</a></div>`).join('') : '<p class="muted">Nenhuma nota removida.</p>'}`;
+        <h3 style="margin-top:14px">Notas removidas</h3>${notas.length ? notas.map(({id, l, x}) => `<div class="list-row"><div class="grow"><b>${esc(x.numero)}</b> · ${esc(fornNome(x))} · ${esc(valorTxt(x.valor))}<br><span class="muted">do lote ${esc(br(l.data))} · ${esc(l.motoristaNome)} · removida em ${esc(new Date(x.removidoEm).toLocaleDateString('pt-BR'))}</span></div><a class="btn sm" href="#lote-${esc(id)}">Ver no lote</a></div>`).join('') : '<p class="muted">Nenhuma nota removida.</p>'}`;
       o.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => S.db.doc('lotes/' + b.dataset.rl).update({excluido: false, hist: H('Restaurou o lote da lixeira')}).then(() => { toast('Lote restaurado.'); vCad(); }).catch(falhou));
     })();
     return;
