@@ -346,19 +346,32 @@ function faltaValor(l) {
 }
 function ligaValores(id, l) {
   const ins = [...document.querySelectorAll('#slipCol [data-val]')];
+  // vai para o campo de valor de baixo (ou de cima com Shift+Tab), sem pular a tela
+  const alvo = (ix, passo) => { let j = ix + passo; while (ins[j] && ins[j].dataset.ok) j += passo; return ins[j] ? ins[j].dataset.val : null; };
+  const vai = k => {
+    const o = k && document.querySelector(`#slipCol [data-val="${k}"]`); // a lista pode ter sido redesenhada
+    if (o) { o.focus({preventScroll: true}); o.scrollIntoView({block: 'nearest'}); } else if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  };
   ins.forEach((inp, ix) => {
     const grava = () => {
-      if (inp.dataset.ok) return;
-      const v = centavos(inp.value); if (!inp.value.trim()) return;
-      if (!(v > 0)) { toast('Valor inválido.'); return; }
+      if (inp.dataset.ok || !inp.value.trim()) return false;
+      const v = centavos(inp.value);
+      if (!(v > 0)) { toast('Valor inválido.'); return null; }
       inp.dataset.ok = '1'; const k = inp.dataset.val, n = l.notas[k];
-      const prox = ins.slice(ix + 1).concat(ins.slice(0, ix)).find(o => !o.dataset.ok);
-      S.focoValor = prox ? prox.dataset.val : null;
-      if (prox) prox.focus();
       S.db.doc('lotes/' + id).update({notas: {[k]: {valor: v}}, hist: H(`Colocou o valor da nota ${n.numero}: ${reais(v)}`)}).catch(e => { inp.dataset.ok = ''; falhou(e); });
+      return true;
     };
-    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); grava(); } };
-    inp.onchange = grava;
+    inp.onkeydown = e => {
+      const tab = e.key === 'Tab', volta = tab && e.shiftKey;
+      if (e.key !== 'Enter' && !tab) return;
+      e.preventDefault();
+      const k = alvo(ix, volta ? -1 : 1);
+      S.focoValor = k; // a gravação redesenha a lista na hora; o foco já vai para o próximo
+      if (grava() === null) { S.focoValor = null; return; } // valor inválido: fica no campo
+      S.focoValor = null; vai(k);
+    };
+    // saiu do campo tocando em outro lugar: só grava, não mexe no foco
+    inp.onchange = () => { S.focoValor = null; grava(); };
   });
 }
 function procuraDup(chave) {
@@ -391,7 +404,7 @@ function desenhaLote() {
       <div><span class="k">Motorista${l.cidadeNome ? ' · ' + esc(l.cidadeNome) : ''}</span><b style="font-size:20px">${esc(l.motoristaNome)}</b></div>
       <div style="text-align:right"><span class="k">${ns.length} nota${ns.length === 1 ? '' : 's'}</span><b style="font-size:24px;font-stretch:112%">${esc(reais(totalDe(l)))}</b></div></div>
     <div style="padding:10px 16px" class="muted"><span id="porQuem"></span>${l.obs ? ' · ' + esc(l.obs) : ''}${l.concluido && !semValor(l).length ? ' · <b style="color:var(--ok)">✓ lote concluído</b>' : ''}</div>
-    ${semValor(l).length ? `<div class="note warn" style="margin:0 16px 10px">${semValor(l).length === 1 ? 'Falta o valor de 1 nota' : `Faltam os valores de ${semValor(l).length} notas`}. Digite na lista abaixo (Enter passa para a próxima).</div>` : ''}
+    ${semValor(l).length ? `<div class="note warn" style="margin:0 16px 10px">${semValor(l).length === 1 ? 'Falta o valor de 1 nota' : `Faltam os valores de ${semValor(l).length} notas`}. Digite na lista abaixo: Enter ou Tab grava e passa para a próxima.</div>` : ''}
     ${ns.length ? `<table class="stack notas"><thead><tr><th>Nota</th><th>Fornecedor</th><th>Emissão</th><th class="n">Valor</th>${aberto ? '<th></th>' : ''}</tr></thead><tbody>
       ${ns.map(n => `<tr><td><b>${esc(n.numero)}</b> <span class="muted">série ${esc(n.serie)}</span>${n.obs ? `<br><span class="muted">Obs: ${esc(n.obs)}</span>` : ''}</td><td>${esc(fornNome(n))}<br><span class="muted">${esc(fmtCnpj(n.cnpj))}</span></td><td class="${n.emissao ? 'em' : 'em vazio'}">${esc(br(n.emissao))}${idade(l.data, n.emissao) > VELHA ? ` <span class="pill velha">velha · ${idade(l.data, n.emissao)} dias</span>` : ''}${n.por ? `<br><span class="muted" data-por="${esc(n.por)}"></span>` : ''}</td><td class="n">${n.valor > 0 || !aberto ? esc(n.valor > 0 ? reais(n.valor) : 'sem valor') : `<input class="vIn" data-val="${esc(n.chave)}" inputmode="decimal" placeholder="Valor R$" aria-label="Valor da nota ${esc(n.numero)}" autocomplete="off">`}</td>${aberto ? `<td class="n acoes"><button class="btn ghost sm" data-ed="${esc(n.chave)}" aria-label="Editar nota ${esc(n.numero)}">Editar</button><button class="btn ghost sm" data-del="${esc(n.chave)}" aria-label="Remover nota ${esc(n.numero)}">Remover</button></td>` : ''}</tr>`).join('')}
       </tbody><tfoot><tr><td colspan="3">Total (${ns.length})</td><td class="n">${esc(reais(totalDe(l)))}</td>${aberto ? '<td></td>' : ''}</tr></tfoot></table>` : '<div class="empty">Nenhuma nota neste lote ainda.</div>'}
@@ -404,10 +417,11 @@ function desenhaLote() {
       ${S.podeEscrever ? '<button class="btn" id="lEdit">Editar lote</button><button class="btn ghost" id="lDel">Excluir lote</button>' : ''}
     </div>
   </section>`;
-  const fc = $('#fCol');
+  const fc = $('#fCol'), rolagem = window.scrollY;
   const vals = {}; document.querySelectorAll('#slipCol [data-val]').forEach(e => { if (e.value) vals[e.dataset.val] = e.value; });
   const foco = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.val;
-  if (S.desenhado === id && fc && fc.dataset.e === estado) $('#slipCol').innerHTML = slipHtml;
+  const soSlip = S.desenhado === id && fc && fc.dataset.e === estado;
+  if (soSlip) $('#slipCol').innerHTML = slipHtml;
   else {
     $('#view').innerHTML = `<p style="margin:0 0 12px"><a href="#lotes" class="btn ghost sm">← Lotes</a></p><div class="grid2 lotegrid"><div id="fCol" data-e="${estado}">${formHtml}</div><div id="slipCol">${slipHtml}</div>${aberto ? '<div class="barra" id="barraLer"><button class="btn pri" id="bLer">Ler código de barras</button><button class="btn" id="bMais">Outras formas</button></div>' : ''}</div>`;
     S.desenhado = id;
@@ -420,7 +434,8 @@ function desenhaLote() {
   const ct = $('#fCont'); if (ct) ct.innerHTML = `<span>${esc(br(l.data).slice(0, 5))} · ${esc(l.motoristaNome)}</span><b>${ns.length} nota${ns.length === 1 ? '' : 's'} · ${esc(reais(totalDe(l)))}</b>`;
   document.querySelectorAll('#slipCol [data-val]').forEach(e => { if (vals[e.dataset.val]) e.value = vals[e.dataset.val]; });
   const proxFoco = S.focoValor || foco; S.focoValor = null;
-  if (proxFoco) { const e = document.querySelector(`#slipCol [data-val="${proxFoco}"]`); if (e) e.focus(); }
+  if (proxFoco) { const e = document.querySelector(`#slipCol [data-val="${proxFoco}"]`); if (e) e.focus({preventScroll: true}); }
+  if (soSlip && Math.abs(window.scrollY - rolagem) > 2) window.scrollTo(0, rolagem); // redesenhar não mexe na rolagem
   ligaValores(id, l);
   nome(l.criadoPor).then(n => { const e = $('#porQuem'); if (e && n) e.textContent = 'Aberto por ' + n; });
   $('#lPdf').onclick = () => { if (faltaValor(l)) return; pdfLote(id, l); };
