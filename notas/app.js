@@ -245,7 +245,7 @@ async function fecharMes(m) {
 async function nome0() { if (!S.uid) return ''; return (await nomesDe([S.uid]))[S.uid] || ''; }
 function vLotes() {
   const cid = cidadeAtual(), temCid = Object.keys(S.cidades).length > 0;
-  const all = Object.entries(S.lotes).filter(([, l]) => !cid || l.cidadeId === cid).sort((a, b) => (b[1].data + (b[1].criadoEm || 0)).localeCompare(a[1].data + (a[1].criadoEm || 0)));
+  const all = Object.entries(S.lotes).filter(([, l]) => !cid || !l.cidadeId || l.cidadeId === cid).sort((a, b) => (b[1].data + (b[1].criadoEm || 0)).localeCompare(a[1].data + (a[1].criadoEm || 0)));
   const hj = hoje(), mes = hj.slice(0, 7);
   const deHoje = all.filter(([, l]) => l.data === hj), antesTodos = all.filter(([, l]) => l.data !== hj).slice(0, 30);
   const antesCurto = antesTodos.filter(([, l]) => notasDe(l).length).slice(0, 5), antes = S.verMais ? antesTodos : antesCurto;
