@@ -146,6 +146,15 @@ function fornUsados() {
   const u = new Set(); Object.values(S.lotesTodos || {}).forEach(l => notasDe(l).forEach(n => u.add(n.cnpj)));
   return Object.entries(S.fornecedores).filter(([c, f]) => !f.base || u.has(c));
 }
+const fornRotulo = c => `${(S.fornecedores[c] && (S.fornecedores[c].apelido || S.fornecedores[c].nome)) || 'Sem nome'} — ${fmtCnpj(c)}`;
+function acharForn(v) {
+  v = String(v || '').trim(); if (!v) return '';
+  const lista = fornUsados(), m = v.match(/(\d[\d.\/-]{7,})\s*$/), d = (m ? m[1] : /^[\d\s.\/-]+$/.test(v) ? v : '').replace(/\D/g, '');
+  if (d.length >= 8) { const a = lista.find(([c]) => c === d) || Object.entries(S.fornecedores).find(([c]) => c === d) || lista.find(([c]) => c.includes(d)); return a ? a[0] : null; }
+  const q = semAcento(v), ach = lista.filter(([, f]) => [f.nome, f.apelido].some(x => x && semAcento(x).includes(q)));
+  const ex = ach.find(([, f]) => [f.nome, f.apelido].some(x => x && semAcento(x) === q));
+  return ex ? ex[0] : ach.length ? ach[0][0] : null;
+}
 const fornNome = n => { const f = S.fornecedores[n.cnpj]; return (f && (f.apelido || f.nome)) || n.fornecedor || fmtCnpj(n.cnpj); };
 const LOJA_PADRAO = 'Bom Dia São Luiz Araruna';
 const nomeLoja = () => (S.loja && S.loja.nome) || LOJA_PADRAO;
@@ -939,14 +948,14 @@ function vRel() {
     <div class="row"><div><label for="rDe">De</label><input id="rDe" type="date" value="${esc(r.de)}"></div><div><label for="rAte">Até</label><input id="rAte" type="date" value="${esc(r.ate)}"></div>
     <div><label for="rMot">Motorista</label><select id="rMot"><option value="">Todos</option>${Object.entries(S.motoristas).sort((a, b) => a[1].nome.localeCompare(b[1].nome)).map(([id, m]) => `<option value="${esc(id)}"${id === r.mot ? ' selected' : ''}>${esc(m.nome)}</option>`).join('')}</select></div>
     ${Object.keys(S.cidades).length ? `<div><label for="rCid">Cidade</label><select id="rCid">${opcoesCid(r.cid === undefined ? cidadeAtual() : r.cid, true)}</select></div>` : ''}
-    <div><label for="rForn">Fornecedor</label><select id="rForn"><option value="">Todos</option>${fornUsados().sort((a, b) => a[1].nome.localeCompare(b[1].nome)).map(([c, f]) => `<option value="${esc(c)}"${c === r.forn ? ' selected' : ''}>${esc(f.nome)}</option>`).join('')}</select></div>
+    <div><label for="rForn">Fornecedor (nome ou CNPJ)</label><input id="rForn" list="rFornL" autocomplete="off" placeholder="Todos" value="${esc(r.forn ? fornRotulo(r.forn) : '')}"><datalist id="rFornL">${fornUsados().sort((a, b) => a[1].nome.localeCompare(b[1].nome)).map(([c]) => `<option value="${esc(fornRotulo(c))}">`).join('')}</datalist></div>
     <div style="flex:0 1 auto"><button class="btn pri" id="rBtn">Ver</button></div></div></section>
     <div id="rOut" style="margin-top:16px"></div>
     ${Object.keys(S.fech).length ? `<section class="card stackv" style="margin-top:16px"><h2>Meses fechados</h2><div class="scroll"><table class="stack sort"><thead><tr><th>Mês</th><th class="n">Lotes</th><th class="n">Notas</th><th class="n">Valor</th><th>Fechado em</th></tr></thead><tbody>${Object.values(S.fech).sort((a, b) => b.mes.localeCompare(a.mes)).map(f => `<tr><td><b>${esc(NOMES_MES[+f.mes.slice(5) - 1])} de ${esc(f.mes.slice(0, 4))}</b></td><td class="n">${f.lotes}</td><td class="n">${f.notas}</td><td class="n">${esc(reais(f.valor))}</td><td>${esc(new Date(f.em).toLocaleDateString('pt-BR'))}${f.porNome ? ' · ' + esc(f.porNome) : ''}</td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
   ordenavel($('#view'));
   const busca = async (tudo) => {
     tudo = tudo === true;
-    r.de = $('#rDe').value; r.ate = $('#rAte').value; r.mot = $('#rMot').value; r.forn = $('#rForn').value; r.cid = $('#rCid') ? $('#rCid').value : '';
+    r.de = $('#rDe').value; r.ate = $('#rAte').value; r.mot = $('#rMot').value; r.forn = acharForn($('#rForn').value); if (r.forn === null) { r.forn = ''; return toast('Fornecedor ou CNPJ não encontrado.'); } r.cid = $('#rCid') ? $('#rCid').value : '';
     if (!tudo && (!r.de || !r.ate || r.de > r.ate)) return toast('Confira as datas.');
     $('#rOut').innerHTML = '<div class="empty"><span class="spin"></span></div>';
     try {
