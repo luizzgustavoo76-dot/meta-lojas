@@ -258,7 +258,7 @@ function vLotes() {
   $('#view').innerHTML = `${temCid ? `<section class="card" style="margin-bottom:16px"><label for="cidSel">Minha cidade (de onde eu envio as notas)</label><select id="cidSel">${opcoesCid(cid, true)}</select></section>` : ''}${(() => { const u = S.prefs.ultimoLote, ul = u && S.lotes[u]; return ul ? `<a class="btn big pri" style="margin-bottom:16px" href="#lote-${esc(u)}">Continuar no último lote: ${esc(br(ul.data).slice(0, 5))} · ${esc(ul.motoristaNome)} · ${notasDe(ul).length} notas</a>` : ''; })()}<div class="resumo">
     <div class="card"><span class="muted">Hoje</span><b>${esc(reais(rh.v))}</b><span class="muted">${rh.n} nota${rh.n === 1 ? '' : 's'} · ${deHoje.length} lote${deHoje.length === 1 ? '' : 's'}</span></div>
     <div class="card"><span class="muted">Em ${painel.nome}</span><b>${esc(reais(painel.tot.v))}</b><span class="muted">${painel.tot.n} nota${painel.tot.n === 1 ? '' : 's'}</span>${painel.comp}</div></div>
-  <section class="card stackv" style="margin-bottom:16px"><div class="row"><div><label for="bNum">Buscar nota (número ou fornecedor)</label><input id="bNum" placeholder="Ex.: 14639 ou Vendramini" autocomplete="off"></div></div><div id="bOut"></div></section>
+  <section class="card stackv" style="margin-bottom:16px"><div class="row"><div><label for="bNum">Buscar nota (número, CNPJ, fornecedor ou observação)</label><input id="bNum" placeholder="Ex.: 14639, 78.455.607/0010-44 ou Vendramini" autocomplete="off"></div><div style="flex:0 1 190px"><label for="bPer">Período</label><select id="bPer"><option value="">Últimos 6 meses</option><option value="tudo"${S.buscaTudo ? ' selected' : ''}>Todo o período</option></select></div></div><div id="bOut"></div></section>
   <div class="grid2">
   <section class="card stackv"><h2>Abrir um lote</h2>
     ${!S.podeEscrever ? '<div class="note warn">Sua conta pode só ver os lotes.</div>' : ''}
@@ -282,6 +282,7 @@ function vLotes() {
   const fb = $('#fechBtn'); if (fb) fb.onclick = () => fecharMes(mSel);
   const cs = $('#cidSel'); if (cs) cs.onchange = () => { setCidade(cs.value); vLotes(); };
   const bn = $('#bNum'); bn.value = S.busca || ''; bn.oninput = () => { S.busca = bn.value; buscaNota(); }; if (S.busca) buscaNota();
+  const bp = $('#bPer'); bp.onchange = () => { S.buscaTudo = bp.value === 'tudo'; buscaNota(); };
   $('#nlBtn').onclick = async () => {
     const data = $('#nlData').value, mid = $('#nlMot').value;
     if (!data) return toast('Escolha a data.');
@@ -299,32 +300,44 @@ function vLotes() {
 
 const semAcento = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 function achaNotas(lotes, termo) {
-  const r = [], porNum = /^\d+$/.test(termo), q = semAcento(termo);
+  const r = [], porNum = /^\d+$/.test(termo), q = semAcento(termo), cnpjOk = porNum && termo.length >= 8;
   lotes.forEach(([id, l]) => notasDe(l).forEach(n => {
     const f = S.fornecedores[n.cnpj] || {};
-    if (porNum ? String(n.numero) === termo : [fornNome(n), f.nome, f.apelido, n.fornecedor].some(x => x && semAcento(x).includes(q))) r.push({id, l, n});
+    const ok = porNum ? String(n.numero) === String(+termo) || (cnpjOk && String(n.cnpj || '').includes(termo))
+      : [fornNome(n), f.nome, f.apelido, n.fornecedor, n.obs, l.obs].some(x => x && semAcento(x).includes(q));
+    if (ok) r.push({id, l, n});
   }));
   return r.sort((a, b) => b.l.data.localeCompare(a.l.data) || (b.n.em || 0) - (a.n.em || 0));
 }
 function mostraBusca(res, num, tudo) {
   const o = $('#bOut'); if (!o) return;
-  const MAX = 40, mais = res.length - MAX; res = res.slice(0, MAX);
-  o.innerHTML = res.length ? (mais > 0 ? `<p class="muted" style="margin:0">Mostrando as ${MAX} mais recentes de ${res.length + mais}.</p>` : '') + res.map(({id, l, n}) => `<a class="lote" href="#lote-${esc(id)}"><div class="day">${esc(br(l.data).slice(0, 5))}<small>${esc(diaSem(l.data))}</small></div>
+  const MAX = 40, mais = res.length - MAX, tot = res.reduce((s, x) => s + (x.n.valor || 0), 0); res = res.slice(0, MAX);
+  const desc = /^\d+$/.test(num) ? esc(num) : '“' + esc(num) + '”';
+  o.innerHTML = res.length ? `<p class="muted" style="margin:0">${res.length + Math.max(mais, 0)} nota${res.length + Math.max(mais, 0) === 1 ? '' : 's'} · ${esc(reais(tot))} · ${tudo ? 'todo o período' : 'últimos 6 meses'}${mais > 0 ? ` · mostrando as ${MAX} mais recentes` : ''}</p>` + res.map(({id, l, n}) => `<a class="lote" href="#lote-${esc(id)}"><div class="day">${esc(br(l.data).slice(0, 5))}<small>${esc(l.data.slice(0, 4))}</small></div>
       <div><h3>Nota ${esc(n.numero)} · ${esc(fornNome(n))}</h3></div><div class="tot">${esc(valorTxt(n.valor))}</div>
-      <div class="muted">Lote de ${esc(br(l.data))} · motorista ${esc(l.motoristaNome)}</div><div></div></a>`).join('')
-    : `<p class="muted" style="margin:0">Nenhuma nota ${/^\d+$/.test(num) ? esc(num) : 'de “' + esc(num) + '”'} ${tudo ? 'em nenhum lote' : 'nos últimos 6 meses'}.</p>${tudo ? '' : '<button class="btn sm" id="bTudo">Procurar em todos os lotes</button>'}`;
-  const bt = $('#bTudo'); if (bt) bt.onclick = async () => {
-    bt.disabled = true; bt.textContent = 'Procurando…';
-    try { const s = await S.db.collection('lotes').get(); mostraBusca(achaNotas(s.docs.map(d => [d.id, d.data()]).filter(([, l]) => !l.excluido), num), num, true); } catch (e) { falhou(e); }
-  };
+      <div class="muted">${esc(fmtCnpj(n.cnpj))} · lote de ${esc(br(l.data))} · ${esc(l.motoristaNome)}${n.obs ? ' · Obs: ' + esc(n.obs) : ''}</div><div></div></a>`).join('')
+    + (tudo ? '' : '<button class="btn sm" id="bTudo">Procurar em todo o período</button>')
+    : `<p class="muted" style="margin:0">Nenhuma nota ${desc} ${tudo ? 'em nenhum lote' : 'nos últimos 6 meses'}.</p>${tudo ? '' : '<button class="btn sm" id="bTudo">Procurar em todo o período</button>'}`;
+  const bt = $('#bTudo'); if (bt) bt.onclick = () => { S.buscaTudo = true; const bp = $('#bPer'); if (bp) bp.value = 'tudo'; buscaNota(); };
 }
-function buscaNota() {
-  const t = (S.busca || '').trim();
+let todosLotes = null;
+async function lotesTodos() {
+  if (todosLotes && Date.now() - todosLotes.em < 120000) return todosLotes.ls;
+  const s = await S.db.collection('lotes').get();
+  todosLotes = {em: Date.now(), ls: s.docs.map(d => [d.id, d.data()]).filter(([, l]) => !l.excluido)};
+  return todosLotes.ls;
+}
+let buscaSeq = 0;
+async function buscaNota() {
+  const t = (S.busca || '').trim(), o = $('#bOut'); if (!o) return;
   let termo = '';
-  if (/^[\d\s.\-/]+$/.test(t)) { const d = t.replace(/\D/g, ''); termo = d && +d ? String(+d) : ''; }
+  if (/^[\d\s.\-/]+$/.test(t)) { const d = t.replace(/\D/g, '').replace(/^0+(?=\d{1,7}$)/, ''); termo = d && +d ? d : ''; }
   else if (t.length >= 3) termo = t;
-  if (!termo) { $('#bOut').innerHTML = ''; return; }
-  mostraBusca(achaNotas(Object.entries(S.lotes), termo), termo, false);
+  if (!termo) { o.innerHTML = ''; return; }
+  const seq = ++buscaSeq;
+  if (!S.buscaTudo) return mostraBusca(achaNotas(Object.entries(S.lotes), termo), termo, false);
+  if (!todosLotes || Date.now() - todosLotes.em >= 120000) o.innerHTML = '<div class="empty"><span class="spin"></span></div>';
+  try { const ls = await lotesTodos(); if (seq === buscaSeq) mostraBusca(achaNotas(ls, termo), termo, true); } catch (e) { falhou(e); }
 }
 
 /* ---------- tela: um lote ---------- */
@@ -922,7 +935,7 @@ function ordenavel(root) {
 function vRel() {
   const r = S.rel || (S.rel = {de: hoje(), ate: hoje(), mot: '', dados: null, carregando: false});
   $('#view').innerHTML = `<section class="card stackv"><h2>Relatório por período</h2>
-    <div class="row" style="flex-wrap:wrap"><button class="btn sm" data-p="hoje">Hoje</button><button class="btn sm" data-p="ontem">Ontem</button><button class="btn sm" data-p="7">Últimos 7 dias</button><button class="btn sm" data-p="mes">Este mês</button><button class="btn sm" data-p="mesant">Mês passado</button></div>
+    <div class="row" style="flex-wrap:wrap"><button class="btn sm" data-p="hoje">Hoje</button><button class="btn sm" data-p="ontem">Ontem</button><button class="btn sm" data-p="7">Últimos 7 dias</button><button class="btn sm" data-p="mes">Este mês</button><button class="btn sm" data-p="mesant">Mês passado</button><button class="btn sm" data-p="tudo">Todo o período</button></div>
     <div class="row"><div><label for="rDe">De</label><input id="rDe" type="date" value="${esc(r.de)}"></div><div><label for="rAte">Até</label><input id="rAte" type="date" value="${esc(r.ate)}"></div>
     <div><label for="rMot">Motorista</label><select id="rMot"><option value="">Todos</option>${Object.entries(S.motoristas).sort((a, b) => a[1].nome.localeCompare(b[1].nome)).map(([id, m]) => `<option value="${esc(id)}"${id === r.mot ? ' selected' : ''}>${esc(m.nome)}</option>`).join('')}</select></div>
     ${Object.keys(S.cidades).length ? `<div><label for="rCid">Cidade</label><select id="rCid">${opcoesCid(r.cid === undefined ? cidadeAtual() : r.cid, true)}</select></div>` : ''}
@@ -931,21 +944,24 @@ function vRel() {
     <div id="rOut" style="margin-top:16px"></div>
     ${Object.keys(S.fech).length ? `<section class="card stackv" style="margin-top:16px"><h2>Meses fechados</h2><div class="scroll"><table class="stack sort"><thead><tr><th>Mês</th><th class="n">Lotes</th><th class="n">Notas</th><th class="n">Valor</th><th>Fechado em</th></tr></thead><tbody>${Object.values(S.fech).sort((a, b) => b.mes.localeCompare(a.mes)).map(f => `<tr><td><b>${esc(NOMES_MES[+f.mes.slice(5) - 1])} de ${esc(f.mes.slice(0, 4))}</b></td><td class="n">${f.lotes}</td><td class="n">${f.notas}</td><td class="n">${esc(reais(f.valor))}</td><td>${esc(new Date(f.em).toLocaleDateString('pt-BR'))}${f.porNome ? ' · ' + esc(f.porNome) : ''}</td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
   ordenavel($('#view'));
-  const busca = async () => {
+  const busca = async (tudo) => {
+    tudo = tudo === true;
     r.de = $('#rDe').value; r.ate = $('#rAte').value; r.mot = $('#rMot').value; r.forn = $('#rForn').value; r.cid = $('#rCid') ? $('#rCid').value : '';
-    if (!r.de || !r.ate || r.de > r.ate) return toast('Confira as datas.');
+    if (!tudo && (!r.de || !r.ate || r.de > r.ate)) return toast('Confira as datas.');
     $('#rOut').innerHTML = '<div class="empty"><span class="spin"></span></div>';
     try {
-      let q = S.db.collection('lotes').where('data', '>=', r.de).where('data', '<=', r.ate);
+      let q = tudo ? S.db.collection('lotes') : S.db.collection('lotes').where('data', '>=', r.de).where('data', '<=', r.ate);
       if (r.mot) q = q.where('motoristaId', '==', r.mot);
       if (r.cid) q = q.where('cidadeId', '==', r.cid);
       const s = await q.get(); r.dados = s.docs.map(d => ({id: d.id, ...d.data()})).filter(l => !l.excluido).sort((a, b) => a.data.localeCompare(b.data) || (a.criadoEm || 0) - (b.criadoEm || 0));
+      if (tudo) { r.de = r.dados.length ? r.dados[0].data : hoje(); r.ate = r.dados.length && r.dados[r.dados.length - 1].data > hoje() ? r.dados[r.dados.length - 1].data : hoje(); $('#rDe').value = r.de; $('#rAte').value = r.ate; }
       desenhaRel();
     } catch (e) { console.warn(e); $('#rOut').innerHTML = '<div class="note err">Não foi possível buscar. Tente de novo.</div>'; }
   };
-  $('#rBtn').onclick = busca;
+  $('#rBtn').onclick = () => busca();
   document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
     const h = hoje(), p = b.dataset.p; let de = h, ate = h;
+    if (p === 'tudo') return busca(true);
     if (p === 'ontem') de = ate = addDias(h, -1);
     else if (p === '7') de = addDias(h, -6);
     else if (p === 'mes') de = h.slice(0, 8) + '01';
