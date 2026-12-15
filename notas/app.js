@@ -264,27 +264,34 @@ function vLotes() {
   const mSel = meses.includes(S.mes) ? S.mes : mes;
   const painel = painelMes(all, mSel, meses);
   const semMot = !Object.values(S.motoristas).some(m => m.ativo !== false);
-  $('#view').innerHTML = `${temCid ? `<section class="card" style="margin-bottom:16px"><label for="cidSel">Minha cidade (de onde eu envio as notas)</label><select id="cidSel">${opcoesCid(cid, true)}</select></section>` : ''}${(() => { const u = S.prefs.ultimoLote, ul = u && S.lotes[u]; return ul ? `<a class="btn big pri" style="margin-bottom:16px" href="#lote-${esc(u)}">Continuar no último lote: ${esc(br(ul.data).slice(0, 5))} · ${esc(ul.motoristaNome)} · ${notasDe(ul).length} notas</a>` : ''; })()}<div class="resumo">
-    <div class="card"><span class="muted">Hoje</span><b>${esc(reais(rh.v))}</b><span class="muted">${rh.n} nota${rh.n === 1 ? '' : 's'} · ${deHoje.length} lote${deHoje.length === 1 ? '' : 's'}</span></div>
-    <div class="card"><span class="muted">Em ${painel.nome}</span><b>${esc(reais(painel.tot.v))}</b><span class="muted">${painel.tot.n} nota${painel.tot.n === 1 ? '' : 's'}</span>${painel.comp}</div></div>
-  <section class="card stackv" style="margin-bottom:16px"><div class="row"><div><label for="bNum">Buscar nota (número, CNPJ, fornecedor ou observação)</label><input id="bNum" placeholder="Ex.: 14639, 78.455.607/0010-44 ou Vendramini" autocomplete="off"></div><div style="flex:0 1 190px"><label for="bPer">Período</label><select id="bPer"><option value="">Últimos 6 meses</option><option value="tudo"${S.buscaTudo ? ' selected' : ''}>Todo o período</option></select></div></div><div id="bOut"></div></section>
-  <div class="grid2">
-  <section class="card stackv"><h2>Abrir um lote</h2>
+  const cont = (() => { const u = S.prefs.ultimoLote, ul = u && S.lotes[u]; if (!ul || ul.concluido || ul.historico) return ''; const n = notasDe(ul).length;
+    return `<a class="contLote" href="#lote-${esc(u)}"><span>↩</span><span><b>Continuar lançando</b> no lote de ${esc(br(ul.data).slice(0, 5))} · ${esc(ul.motoristaNome)} · ${n} nota${n === 1 ? '' : 's'}</span><span aria-hidden="true">›</span></a>`; })();
+  $('#view').innerHTML = `<section class="card abrirLote"><h2>Abrir lote</h2>
     ${!S.podeEscrever ? '<div class="note warn">Sua conta pode só ver os lotes.</div>' : ''}
     ${semMot ? '<div class="note warn">Cadastre pelo menos um motorista primeiro, em <a href="#cadastros">Cadastros</a>.</div>' : ''}
+    <div class="abrirCampos">
     ${temCid ? `<div><label for="nlCid">Cidade</label><select id="nlCid">${opcoesCid(cid, false)}</select></div>` : ''}
     <div><label for="nlData">Data do envio</label><input id="nlData" type="date" value="${hoje()}"></div>
-    <div><label for="nlMot">Motorista que vai levar</label><select id="nlMot">${opcoesMot('')}</select></div>
-    <div><label for="nlObs">Observação (opcional)</label><input id="nlObs" maxlength="120" placeholder="Ex.: carga da manhã"></div>
-    <button class="btn pri big" id="nlBtn"${!S.podeEscrever || semMot ? ' disabled' : ''}>Abrir lote e lançar notas</button>
-  </section>
+    <div class="larga"><label for="nlMot">Motorista que vai levar</label><select id="nlMot">${opcoesMot('')}</select></div>
+    <div class="larga"><label for="nlObs">Observação (opcional)</label><input id="nlObs" maxlength="120" placeholder="Ex.: carga da manhã"></div>
+    <button class="btn pri" id="nlBtn"${!S.podeEscrever || semMot ? ' disabled' : ''}>Abrir e lançar notas</button>
+    </div>
+  </section>${cont}
+  <div class="resumo">
+    <div class="card"><span class="muted">Hoje</span><b>${esc(reais(rh.v))}</b><span class="muted">${rh.n} nota${rh.n === 1 ? '' : 's'} · ${deHoje.length} lote${deHoje.length === 1 ? '' : 's'}</span></div>
+    <div class="card"><span class="muted">Em ${painel.nome}</span><b>${esc(reais(painel.tot.v))}</b><span class="muted">${painel.tot.n} nota${painel.tot.n === 1 ? '' : 's'}</span>${painel.comp}</div></div>
+  <div class="homeGrid">
   <section class="stackv"><h2>Lotes de hoje</h2>
     ${deHoje.length ? deHoje.map(([id, l]) => cartaoLote(id, l)).join('') : '<div class="card empty">Nenhum lote hoje ainda.</div>'}
     <h2 style="margin-top:22px">Lotes anteriores</h2>
     ${antes.length ? antes.map(([id, l]) => cartaoLote(id, l)).join('') : `<div class="card empty">${antesTodos.length ? 'Nenhum lote anterior com notas.' : 'Nenhum lote anterior.'}</div>`}
     ${antesTodos.length > antesCurto.length || S.verMais ? `<button class="btn" id="verMais" style="width:100%;margin-top:10px">${S.verMais ? 'Ver menos' : `Ver mais lotes (${antesTodos.length})`}</button>` : ''}
     <p class="muted">${S.verMais ? 'Aparecem os últimos 30 lotes, inclusive os vazios.' : 'Aparecem os 5 últimos lotes com notas.'} Para lotes mais antigos, use Relatórios.</p>
-  </section></div><div style="margin-top:16px">${painel.html}</div>`;
+  </section>
+  <aside class="stackv">
+  <section class="card stackv"><div class="row"><div><label for="bNum">Buscar nota (número, CNPJ, fornecedor ou observação)</label><input id="bNum" placeholder="Ex.: 14639, 78.455.607/0010-44 ou Vendramini" autocomplete="off"></div><div style="flex:0 1 190px"><label for="bPer">Período</label><select id="bPer"><option value="">Últimos 6 meses</option><option value="tudo"${S.buscaTudo ? ' selected' : ''}>Todo o período</option></select></div></div><div id="bOut"></div></section>
+  ${temCid ? `<section class="card"><label for="cidSel">Minha cidade (de onde eu envio as notas)</label><select id="cidSel">${opcoesCid(cid, true)}</select></section>` : ''}
+  </aside></div><div style="margin-top:16px">${painel.html}</div>`;
   const ms = $('#mesSel'); if (ms) ms.onchange = () => { S.mes = ms.value; vLotes(); };
   const vm = $('#verMais'); if (vm) vm.onclick = () => { S.verMais = !S.verMais; vLotes(); };
   ligaGrafico();
