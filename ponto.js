@@ -3,9 +3,12 @@
    no navegador: nada vai para o banco. Fica só uma cópia resumida neste aparelho
    (últimos 35 dias) para não precisar abrir de novo a cada vez que entrar na aba. */
 
-const PT = { jornada:440, almMax:120, almMin:110, cont:360, maxExtra:120, aviso:30, tol:10, fech:19*60+30, fechDom:12*60, jornAprendiz:240 };
+const PT = { jornada:440, jornada5x2:504, inicio5x2:'2026-12-16', almMax:120, almMin:110, cont:360, maxExtra:120, aviso:30, tol:10, fech:19*60+30, fechDom:12*60, jornAprendiz:240 };
 const PT_APRENDIZES = ['KLEBERSON GOMES MOREIRA','JOAO GABRIEL FOGO MOREIRA','VINICIUS GABRIEL TEIXEIRA SANTOS'];
 const PT_KEY = 'metas_afd_v1';
+/* escala 5x2 a partir de 16/12/2026: 42h na semana = 8h24 por dia (antes, 6x1 de 7h20) */
+const ptJornada = dia => dia>=PT.inicio5x2? PT.jornada5x2 : PT.jornada;
+const ptEh5x2 = dia => dia>=PT.inicio5x2;
 
 const ptHm = x => `${String(Math.floor(x/60)).padStart(2,'0')}:${String(x%60).padStart(2,'0')}`;
 const ptH  = x => { const s=x<0?'−':''; x=Math.abs(x); return `${s}${Math.floor(x/60)}h${String(x%60).padStart(2,'0')}`; };
@@ -140,7 +143,7 @@ function conferirDia(A, dia, NOW, passado){
   const add=(k,n,d,extra={})=>al.push({k,n,d,...extra});
   for(const pis in A.bat){
     const v=[...new Set(A.bat[pis][dia]||[])].sort((a,b)=>a-b); if(!v.length) continue;
-    const n=ptNome(A.nomes[pis]), apr=(A.apr&&A.apr[pis])||ptAprendiz(A.nomes[pis]), J = apr? PT.jornAprendiz : PT.jornada;
+    const n=ptNome(A.nomes[pis]), apr=(A.apr&&A.apr[pis])||ptAprendiz(A.nomes[pis]), J = apr? PT.jornAprendiz : ptJornada(dia);
     const pares=[]; for(let i=0;i+1<v.length;i+=2) pares.push([v[i],v[i+1]]);
     const trab=pares.reduce((a,[x,y])=>a+y-x,0), intervalos=[]; for(let i=1;i+1<v.length;i+=2) intervalos.push(v[i+1]-v[i]);
     const aberto=v.length%2===1;
@@ -214,6 +217,13 @@ function conferirDia(A, dia, NOW, passado){
     if(bo && bo.length){ const fim=Math.max(...bo), desc=(1440-fim)+v[0]; if(desc<11*60) add('INTERJORNADA < 11h',n,`saiu ontem ${ptHm(fim)} e entrou hoje ${ptHm(v[0])} — descanso de ${ptH(desc)}`,{tipo:'clt'}); }
     let seq=1, d=ontem; while(A.bat[pis][d]?.length){ seq++; d=ptAddDia(d,-1); }
     P.seq=seq; if(seq>=7) add('7+ DIAS SEGUIDOS SEM FOLGA',n,`${seq}º dia seguido trabalhando`,{tipo:'clt'});
+    if(ptEh5x2(dia)){ // 5x2: no máximo 5 dias seguidos e 2 folgas por semana (segunda a domingo); conta só a partir do início da 5x2
+      let s5=1, d5=ontem; while(d5>=PT.inicio5x2 && A.bat[pis][d5]?.length){ s5++; d5=ptAddDia(d5,-1); }
+      if(s5>=6 && seq<7) add('5x2: 6º DIA SEGUIDO',n,`${s5}º dia seguido trabalhando — na 5x2 o máximo é 5`,{tipo:'clt'});
+      const dw=(new Date(dia+'T12:00:00Z').getUTCDay()+6)%7; let trabSem=0;
+      for(let k=0;k<=dw;k++){ const dd=ptAddDia(dia,-k); if(dd>=PT.inicio5x2 && A.bat[pis][dd]?.length) trabSem++; }
+      if(trabSem>=6) add('5x2: SEM 2 FOLGAS NA SEMANA',n,`${trabSem}º dia trabalhado nesta semana (seg a dom) — não vai ter as 2 folgas`,{tipo:'clt'});
+    }
     if(P.just) for(let i=al.length-1;i>=0;i--) if(al[i].n===n && al[i].tipo==='perda') al.splice(i,1); // dia justificado (atestado, folga…)
     pessoas.push(P);
   }
@@ -229,7 +239,7 @@ const PT_ORDEM = ['MAIS DE 6h SEM PAUSA','APRENDIZ PASSOU DE 4h','MAIS DE 2h EXT
   'PERTO DE 6h SEM PAUSA','PAUSA DE 15 MIN','RISCO DE +2h EXTRAS','PERTO DE 2h DE ALMOÇO'];
 const PT_COR = { 'MAIS DE 6h SEM PAUSA':'bad','APRENDIZ PASSOU DE 4h':'bad','MAIS DE 2h EXTRAS':'bad','ATRASO NA VOLTA DO ALMOÇO':'bad','PASSOU DA SAÍDA':'warn','APRENDIZ PERTO DE 4h':'warn','PERTO DE 6h SEM PAUSA':'warn','PAUSA DE 15 MIN':'warn','RISCO DE +2h EXTRAS':'warn','PERTO DE 2h DE ALMOÇO':'warn' };
 const PT_ROT = { 'MAIS DE 6h SEM PAUSA':'Mais de 6h sem pausa','APRENDIZ PASSOU DE 4h':'Aprendiz passou de 4h','MAIS DE 2h EXTRAS':'Mais de 2h extras','ATRASO NA VOLTA DO ALMOÇO':'Atrasou a volta do almoço','PASSOU DA SAÍDA':'Passou da saída','APRENDIZ PERTO DE 4h':'Aprendiz perto de 4h','PERTO DE 6h SEM PAUSA':'Perto de 6h sem pausa','PAUSA DE 15 MIN':'Pausa de 15 min','RISCO DE +2h EXTRAS':'Risco de +2h extras','PERTO DE 2h DE ALMOÇO':'Perto de 2h de almoço',
-  'ALMOÇO > 2h':'Almoço acima de 2h','ALMOÇO < 1h50':'Almoço abaixo de 1h50','PAUSA EXTRA':'Pausa a mais','INTERJORNADA < 11h':'Interjornada menor que 11h','7+ DIAS SEGUIDOS SEM FOLGA':'7 ou mais dias sem folga',
+  'ALMOÇO > 2h':'Almoço acima de 2h','ALMOÇO < 1h50':'Almoço abaixo de 1h50','PAUSA EXTRA':'Pausa a mais','INTERJORNADA < 11h':'Interjornada menor que 11h','7+ DIAS SEGUIDOS SEM FOLGA':'7 ou mais dias sem folga','5x2: 6º DIA SEGUIDO':'5x2: 6º dia seguido','5x2: SEM 2 FOLGAS NA SEMANA':'5x2: sem as 2 folgas na semana',
   'PERDA: NÃO VOLTOU / BATIDA FALTANDO':'Não voltou / batida faltando','PERDA: SAIU ANTES / HORAS A MENOS':'Saiu antes / horas a menos','SEM INTERVALO':'Sem intervalo' };
 
 async function renderPonto(app){
@@ -306,7 +316,7 @@ async function renderPonto(app){
     return `<div class="fc-wrap" style="margin-top:8px;max-height:640px;overflow:auto"><table class="fc-t ord pt-tab"><thead><tr><th>Funcionário</th><th class="n" data-num>Entrada</th><th class="n" data-num>Saída almoço</th><th class="n" data-num>Volta almoço</th><th class="n" data-num>Saída</th><th class="n" data-num>Almoço</th><th class="n" data-num>Trabalhou</th><th class="n" data-num>Saldo</th><th>Situação</th><th></th></tr></thead><tbody>${arr.map(linha).join('')||'<tr><td colspan="10" class="small muted">ninguém bateu ponto neste dia</td></tr>'}</tbody></table></div>`; };
   const mais=(arr,n,fn,id)=>`<div class="pp-l" id="${id}">${arr.slice(0,n).map(fn).join('')}</div>${arr.length>n?`<button class="btn" data-ptmais="${id}" style="margin-top:8px">Ver todos (${arr.length})</button>`:''}`;
   app.innerHTML = topo + seletor + buscaHtml + aviso + `
-    <div class="small muted" style="margin:-2px 0 10px">${esc(A.empresa||'')} · arquivo gerado ${geradoTxt} · última batida do dia ${R.ultima>=0?ptHm(R.ultima):'—'}${hoje?` · conferindo às ${ptHm(Math.min(NOW,1439))}`:''} · jornada ${ptH(PT.jornada)} · fechamento ${ptHm(R.FECH)}${R.dom?' (domingo)':''}</div>
+    <div class="small muted" style="margin:-2px 0 10px">${esc(A.empresa||'')} · arquivo gerado ${geradoTxt} · última batida do dia ${R.ultima>=0?ptHm(R.ultima):'—'}${hoje?` · conferindo às ${ptHm(Math.min(NOW,1439))}`:''} · jornada ${ptH(ptJornada(R.dia))}${ptEh5x2(R.dia)?' (5x2)':''} · fechamento ${ptHm(R.FECH)}${R.dom?' (domingo)':''}</div>
     <div class="grid kpis">
       <div class="kpi hero"><div class="l">🚨 Alertas agora</div><div class="v" style="color:${agoraAl.length?'#ff8a8a':'#9be7b0'}">${agoraAl.length}</div><div class="d">${agoraAl.length?'veja abaixo quem precisa de atenção':'tudo em ordem neste momento'}</div></div>
       <div class="kpi"><div class="l">Na loja</div><div class="v">${naLoja.length}</div><div class="d">${inter.length} no intervalo · ${sairam.length} já saíram · ${P.length} bateram ponto</div></div>
@@ -314,14 +324,14 @@ async function renderPonto(app){
       <div class="kpi"><div class="l">Perdas de horas</div><div class="v" style="color:${perdas.length?'var(--bad)':'var(--good)'}">${perdas.length}</div><div class="d">saíram antes ou estão com batida faltando</div></div>
     </div>
     <div class="card" style="margin-top:12px"><h2>🚨 Alertas agora</h2>${lista(agoraAl,'nenhum alerta neste momento ✔')}</div>
-    <div class="card" style="margin-top:12px"><h2>🕒 Parecer: quem sai a que horas</h2><p class="small muted" style="margin-top:-4px">Pela jornada de ${ptH(PT.jornada)} (aprendiz 4h), com as batidas do dia. Quem está trabalhando aparece primeiro, na ordem em que deve sair. Clique no título de uma coluna para ordenar (nome, entrada, almoço, saída…).</p>${tabelaParecer(ordem)}</div>
+    <div class="card" style="margin-top:12px"><h2>🕒 Parecer: quem sai a que horas</h2><p class="small muted" style="margin-top:-4px">Pela jornada de ${ptH(ptJornada(R.dia))}${ptEh5x2(R.dia)?' da escala 5x2':''} (aprendiz 4h), com as batidas do dia. Quem está trabalhando aparece primeiro, na ordem em que deve sair. Clique no título de uma coluna para ordenar (nome, entrada, almoço, saída…).</p>${tabelaParecer(ordem)}</div>
     <div class="grid two pp-2" style="gap:12px;margin-top:12px">
       <div class="card"><h2>🍽 Almoço</h2><p class="small muted" style="margin-top:-4px">Permitido entre 1h50 e 2h. "Tolerância" = só 1 ou 2 minutos.</p>${lista(almoco)}${semInt.length?lista(semInt):''}</div>
       <div class="card"><h2>⏱ Horas extras de hoje</h2><p class="small muted" style="margin-top:-4px">De quem já saiu · total ${ptH(totEx)} (${ptH(totExTol)} tirando a tolerância). Aprendizes não entram.</p><div class="pp-l">${R.extras.sort((a,b)=>b.ex-a.ex).map(x=>`<div class="pp-i"><div class="pp-p"><b>${esc(x.n)}</b></div><div class="pp-n"><b style="color:${x.ex>PT.tol?'var(--bad)':'var(--ink)'}">+${ptH(x.ex)}</b></div></div>`).join('')||'<div class="small muted" style="padding:6px 0">ninguém fez extra ainda</div>'}</div></div>
     </div>
     <div class="grid two pp-2" style="gap:12px;margin-top:12px">
       <div class="card"><h2>📉 Perdas de horas</h2><p class="small muted" style="margin-top:-4px">Teve atestado, dispensa ou precisa lançar batida?${R.dom?' Domingo tem jornada menor: saldo negativo não conta como falta.':''}</p>${lista(perdas)}</div>
-      <div class="card"><h2>⚖️ CLT</h2><p class="small muted" style="margin-top:-4px">Descanso mínimo de 11h entre um dia e outro, e folga dentro de 7 dias.</p>${lista(clt)}</div>
+      <div class="card"><h2>⚖️ CLT e escala</h2><p class="small muted" style="margin-top:-4px">Descanso mínimo de 11h entre um dia e outro, e folga dentro de 7 dias.${ptEh5x2(R.dia)?' Na 5x2: no máximo 5 dias seguidos e 2 folgas por semana (seg a dom).':''}</p>${lista(clt)}</div>
     </div>
     <div class="grid two pp-2" style="gap:12px;margin-top:12px">
       <div class="card"><h2>🌙 Turno da noite</h2><p class="small muted" style="margin-top:-4px">Quem sai perto do fechamento (${ptHm(R.FECH)}).</p><div class="pp-l">${noite.map(itN).join('')||'<div class="small muted" style="padding:6px 0">ninguém no fechamento</div>'}</div></div>
