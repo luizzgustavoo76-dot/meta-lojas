@@ -890,10 +890,10 @@ async function pdfLote(id, l) {
 }
 
 /* ---------- Excel ---------- */
-async function linhasXls(ls, forn) {
+async function linhasXls(ls, filtro) {
   const nm = await nomesDe(ls.flatMap(l => notasDe(l).map(n => n.por)));
   const rows = [];
-  ls.forEach(l => notasDe(l).forEach(n => { if (!forn || n.cnpj === forn) rows.push({'Data do envio': br(l.data), 'Cidade': l.cidadeNome || '', 'Motorista': l.motoristaNome, 'Nota': +n.numero, 'Série': n.serie ? +n.serie : '', 'Fornecedor': fornNome(n), 'Observação': n.obs || '', 'CNPJ': fmtCnpj(n.cnpj), 'Emissão': br(n.emissao), 'Valor (R$)': (n.valor || 0) / 100, 'Lançada por': nm[n.por] || '', 'Dias da emissão ao envio': idade(l.data, n.emissao), 'Nota velha': idade(l.data, n.emissao) > VELHA ? 'SIM' : '', 'Chave de acesso': ehChave(n.chave) ? n.chave : ''}); }));
+  ls.forEach(l => notasDe(l).forEach(n => { if (!filtro || notaOk(filtro, n)) rows.push({'Data do envio': br(l.data), 'Cidade': l.cidadeNome || '', 'Motorista': l.motoristaNome, 'Nota': +n.numero, 'Série': n.serie ? +n.serie : '', 'Fornecedor': fornNome(n), 'Observação': n.obs || '', 'CNPJ': fmtCnpj(n.cnpj), 'Emissão': br(n.emissao), 'Valor (R$)': (n.valor || 0) / 100, 'Lançada por': nm[n.por] || '', 'Dias da emissão ao envio': idade(l.data, n.emissao), 'Nota velha': idade(l.data, n.emissao) > VELHA ? 'SIM' : '', 'Chave de acesso': ehChave(n.chave) ? n.chave : ''}); }));
   return rows;
 }
 async function baixaXls(rows, nomeArq, ag) {
@@ -949,6 +949,8 @@ function vRel() {
     <div><label for="rMot">Motorista</label><select id="rMot"><option value="">Todos</option>${Object.entries(S.motoristas).sort((a, b) => a[1].nome.localeCompare(b[1].nome)).map(([id, m]) => `<option value="${esc(id)}"${id === r.mot ? ' selected' : ''}>${esc(m.nome)}</option>`).join('')}</select></div>
     ${Object.keys(S.cidades).length ? `<div><label for="rCid">Cidade</label><select id="rCid">${opcoesCid(r.cid === undefined ? cidadeAtual() : r.cid, true)}</select></div>` : ''}
     <div><label for="rForn">Fornecedor (nome ou CNPJ)</label><input id="rForn" list="rFornL" autocomplete="off" placeholder="Todos" value="${esc(r.forn ? fornRotulo(r.forn) : '')}"><datalist id="rFornL">${fornUsados().sort((a, b) => a[1].nome.localeCompare(b[1].nome)).map(([c]) => `<option value="${esc(fornRotulo(c))}">`).join('')}</datalist></div>
+    <div style="flex:0 1 150px"><label for="rNum">Número da nota</label><input id="rNum" inputmode="numeric" autocomplete="off" placeholder="Todas" value="${esc(r.num || '')}"></div>
+    <div style="flex:0 1 150px"><label for="rVal">Valor (R$)</label><input id="rVal" inputmode="decimal" autocomplete="off" placeholder="Todos" value="${r.val ? esc(reais(r.val)) : ''}"></div>
     <div style="flex:0 1 auto"><button class="btn pri" id="rBtn">Ver</button></div></div></section>
     <div id="rOut" style="margin-top:16px"></div>
     ${Object.keys(S.fech).length ? `<section class="card stackv" style="margin-top:16px"><h2>Meses fechados</h2><div class="scroll"><table class="stack sort"><thead><tr><th>Mês</th><th class="n">Lotes</th><th class="n">Notas</th><th class="n">Valor</th><th>Fechado em</th></tr></thead><tbody>${Object.values(S.fech).sort((a, b) => b.mes.localeCompare(a.mes)).map(f => `<tr><td><b>${esc(NOMES_MES[+f.mes.slice(5) - 1])} de ${esc(f.mes.slice(0, 4))}</b></td><td class="n">${f.lotes}</td><td class="n">${f.notas}</td><td class="n">${esc(reais(f.valor))}</td><td>${esc(new Date(f.em).toLocaleDateString('pt-BR'))}${f.porNome ? ' · ' + esc(f.porNome) : ''}</td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
@@ -956,6 +958,7 @@ function vRel() {
   const busca = async (tudo) => {
     tudo = tudo === true;
     r.de = $('#rDe').value; r.ate = $('#rAte').value; r.mot = $('#rMot').value; r.forn = acharForn($('#rForn').value); if (r.forn === null) { r.forn = ''; return toast('Fornecedor ou CNPJ não encontrado.'); } r.cid = $('#rCid') ? $('#rCid').value : '';
+    { const d = $('#rNum').value.replace(/\D/g, ''); r.num = d && +d ? String(+d) : ''; const vt = $('#rVal').value.trim(), v = vt ? centavos(vt) : 0; if (vt && !(v > 0)) return toast('Confira o valor.'); r.val = v || 0; }
     if (!tudo && (!r.de || !r.ate || r.de > r.ate)) return toast('Confira as datas.');
     $('#rOut').innerHTML = '<div class="empty"><span class="spin"></span></div>';
     try {
@@ -979,9 +982,11 @@ function vRel() {
   });
   if (r.dados) desenhaRel(); else busca();
 }
+const temFiltroNota = r => !!(r.forn || r.num || r.val);
+const notaOk = (r, n) => (!r.forn || n.cnpj === r.forn) && (!r.num || String(+n.numero) === r.num) && (!r.val || n.valor === r.val);
 function agrega(r) {
   const itens = [];
-  (r.dados || []).forEach(l => notasDe(l).forEach(n => { if (!r.forn || n.cnpj === r.forn) itens.push({l, n}); }));
+  (r.dados || []).forEach(l => notasDe(l).forEach(n => { if (notaOk(r, n)) itens.push({l, n}); }));
   const porMot = {}, porForn = {}, lotesMot = {}, porCid = {};
   itens.forEach(({l, n}) => {
     const m = porMot[l.motoristaNome] || (porMot[l.motoristaNome] = {n: 0, v: 0, lotes: 0}); m.n++; m.v += n.valor || 0;
@@ -995,7 +1000,7 @@ function agrega(r) {
     nt: itens.length, tot: itens.reduce((s, i) => s + (i.n.valor || 0), 0), lotes, velhas};
 }
 function desenhaRel() {
-  const r = S.rel, ag = agrega(r), ls = r.dados.filter(l => ag.itens.some(i => i.l === l) || (!r.forn && !notasDe(l).length)), nt = ag.nt, tot = ag.tot, porMot = Object.fromEntries(ag.porMot);
+  const r = S.rel, ag = agrega(r), ls = r.dados.filter(l => ag.itens.some(i => i.l === l) || (!temFiltroNota(r) && !notasDe(l).length)), nt = ag.nt, tot = ag.tot, porMot = Object.fromEntries(ag.porMot);
   $('#rOut').innerHTML = nt ? `<div class="slip"><div class="slip-head"><div><span class="k">Período</span><b style="font-size:20px">${r.de === r.ate ? esc(br(r.de)) : esc(br(r.de)) + ' a ' + esc(br(r.ate))}</b></div>
     <div><span class="k">${ag.lotes} lote${ag.lotes === 1 ? '' : 's'} · ${nt} nota${nt === 1 ? '' : 's'}</span><span class="big">${esc(reais(tot))}</span></div></div>
     ${ag.velhas.length ? `<div class="note warn" style="margin:12px 16px 0">${ag.velhas.length} nota${ag.velhas.length === 1 ? '' : 's'} velha${ag.velhas.length === 1 ? '' : 's'} (emitida${ag.velhas.length === 1 ? '' : 's'} mais de ${VELHA} dias antes do envio): ${ag.velhas.slice(0, 12).map(i => esc(i.n.numero)).join(', ')}${ag.velhas.length > 12 ? '…' : ''}</div>` : ''}
@@ -1012,14 +1017,14 @@ function desenhaRel() {
     <h2 style="margin:22px 0 10px">Lotes do período</h2>${ls.map(l => cartaoLote(l.id, l)).join('')}` : '<div class="card empty">Nenhuma nota nesse período.</div>';
   ordenavel($('#rOut'));
   const b = $('#rPdf'); if (b) b.onclick = pdfPeriodo;
-  const bx = $('#rXls'); if (bx) bx.onclick = async () => baixaXls(await linhasXls(r.dados, r.forn), `relatorio-notas-${r.de}-a-${r.ate}.xlsx`, ag);
+  const bx = $('#rXls'); if (bx) bx.onclick = async () => baixaXls(await linhasXls(r.dados, r), `relatorio-notas-${r.de}-a-${r.ate}.xlsx`, ag);
 }
 async function pdfPeriodo() {
   const r = S.rel, ag = agrega(r), tot = ag.tot, nt = ag.nt;
   const motNome = r.mot && S.motoristas[r.mot] ? S.motoristas[r.mot].nome : 'Todos';
   const cidNome = r.cid && S.cidades[r.cid] ? S.cidades[r.cid].nome : 'Todas';
   const fornTxt = r.forn ? ((S.fornecedores[r.forn] && S.fornecedores[r.forn].nome) || fmtCnpj(r.forn)) : 'Todos';
-  const {doc, y} = novoPdf('Relatório de notas enviadas ao CD', [`Período: ${br(r.de)} a ${br(r.ate)}`, `Cidade: ${cidNome} · Motorista: ${motNome} · Fornecedor: ${fornTxt}`, `${ag.lotes} lotes · ${nt} notas · total ${reais(tot)}${ag.velhas.length ? ` · ${ag.velhas.length} nota(s) velha(s)` : ''}`]);
+  const {doc, y} = novoPdf('Relatório de notas enviadas ao CD', [`Período: ${br(r.de)} a ${br(r.ate)}`, `Cidade: ${cidNome} · Motorista: ${motNome} · Fornecedor: ${fornTxt}${r.num ? ' · Nota: ' + r.num : ''}${r.val ? ' · Valor: ' + reais(r.val) : ''}`, `${ag.lotes} lotes · ${nt} notas · total ${reais(tot)}${ag.velhas.length ? ` · ${ag.velhas.length} nota(s) velha(s)` : ''}`]);
   const est = {headStyles: {fillColor: [27, 21, 22]}, footStyles: {fillColor: [255, 210, 63], textColor: 20}, styles: {fontSize: 8.5}};
   const tit = (t, yy) => { doc.setFontSize(11); doc.setTextColor(20); doc.setFont('helvetica', 'bold'); doc.text(t, 14, yy); doc.setFont('helvetica', 'normal'); };
   let y0 = y + 4;
