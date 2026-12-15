@@ -949,19 +949,31 @@ function ordenavel(root) {
 
 /* ---------- tela: relatórios ---------- */
 function vRel() {
-  const r = S.rel || (S.rel = {de: hoje(), ate: hoje(), mot: '', dados: null, carregando: false});
-  $('#view').innerHTML = `<section class="card stackv"><h2>Relatório por período</h2>
-    <div class="row" style="flex-wrap:wrap"><button class="btn sm" data-p="hoje">Hoje</button><button class="btn sm" data-p="ontem">Ontem</button><button class="btn sm" data-p="7">Últimos 7 dias</button><button class="btn sm" data-p="mes">Este mês</button><button class="btn sm" data-p="mesant">Mês passado</button><button class="btn sm" data-p="tudo">Todo o período</button></div>
-    <div class="row"><div><label for="rDe">De</label><input id="rDe" type="date" value="${esc(r.de)}"></div><div><label for="rAte">Até</label><input id="rAte" type="date" value="${esc(r.ate)}"></div>
-    <div><label for="rMot">Motorista</label><select id="rMot"><option value="">Todos</option>${Object.entries(S.motoristas).sort((a, b) => a[1].nome.localeCompare(b[1].nome)).map(([id, m]) => `<option value="${esc(id)}"${id === r.mot ? ' selected' : ''}>${esc(m.nome)}</option>`).join('')}</select></div>
-    ${Object.keys(S.cidades).length ? `<div><label for="rCid">Cidade</label><select id="rCid">${opcoesCid(r.cid === undefined ? cidadeAtual() : r.cid, true)}</select></div>` : ''}
-    <div><label for="rForn">Fornecedor (nome ou CNPJ)</label><input id="rForn" list="rFornL" autocomplete="off" placeholder="Todos" value="${esc(r.forn ? fornRotulo(r.forn) : '')}"><datalist id="rFornL">${fornUsados().sort((a, b) => a[1].nome.localeCompare(b[1].nome)).map(([c]) => `<option value="${esc(fornRotulo(c))}">`).join('')}</datalist></div>
-    <div style="flex:0 1 150px"><label for="rNum">Número da nota</label><input id="rNum" inputmode="numeric" autocomplete="off" placeholder="Todas" value="${esc(r.num || '')}"></div>
-    <div style="flex:0 1 150px"><label for="rVal">Valor (R$)</label><input id="rVal" inputmode="decimal" autocomplete="off" placeholder="Todos" value="${r.val ? esc(reais(r.val)) : ''}"></div>
-    <div style="flex:0 1 auto"><button class="btn pri" id="rBtn">Ver</button></div></div></section>
-    <div id="rOut" style="margin-top:16px"></div>
-    ${Object.keys(S.fech).length ? `<section class="card stackv" style="margin-top:16px"><h2>Meses fechados</h2><div class="scroll"><table class="stack sort"><thead><tr><th>Mês</th><th class="n">Lotes</th><th class="n">Notas</th><th class="n">Valor</th><th>Fechado em</th></tr></thead><tbody>${Object.values(S.fech).sort((a, b) => b.mes.localeCompare(a.mes)).map(f => `<tr><td><b>${esc(NOMES_MES[+f.mes.slice(5) - 1])} de ${esc(f.mes.slice(0, 4))}</b></td><td class="n">${f.lotes}</td><td class="n">${f.notas}</td><td class="n">${esc(reais(f.valor))}</td><td>${esc(new Date(f.em).toLocaleDateString('pt-BR'))}${f.porNome ? ' · ' + esc(f.porNome) : ''}</td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
+  const r = S.rel || (S.rel = {de: hoje(), ate: hoje(), mot: '', dados: null, carregando: false, p: 'hoje'});
+  const temCid = Object.keys(S.cidades).length > 0, nEsp = [r.forn, r.num, r.val].filter(Boolean).length;
+  const PER = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7', '7 dias'], ['mes', 'Este mês'], ['mesant', 'Mês passado'], ['tudo', 'Todo o período']];
+  $('#view').innerHTML = `<section class="card relFiltro"><h2>Relatórios</h2>
+    <div class="chips" role="group" aria-label="Período">${PER.map(([k, t]) => `<button class="chip${r.p === k ? ' on' : ''}" data-p="${k}" aria-pressed="${r.p === k}">${t}</button>`).join('')}</div>
+    <div class="relCampos">
+      <div><label for="rDe">De</label><input id="rDe" type="date" value="${esc(r.de)}"></div>
+      <div><label for="rAte">Até</label><input id="rAte" type="date" value="${esc(r.ate)}"></div>
+      ${temCid ? `<div><label for="rCid">Cidade</label><select id="rCid">${opcoesCid(r.cid === undefined ? cidadeAtual() : r.cid, true)}</select></div>` : ''}
+      <div><label for="rMot">Motorista</label><select id="rMot"><option value="">Todos</option>${Object.entries(S.motoristas).sort((a, b) => a[1].nome.localeCompare(b[1].nome)).map(([id, m]) => `<option value="${esc(id)}"${id === r.mot ? ' selected' : ''}>${esc(m.nome)}</option>`).join('')}</select></div>
+    </div>
+    <details class="maisF"${nEsp ? ' open' : ''}><summary>Procurar fornecedor, número ou valor de nota${nEsp ? ` <span class="pill open">${nEsp} filtro${nEsp === 1 ? '' : 's'}</span>` : ''}</summary>
+      <div class="relCampos esp">
+        <div class="larga"><label for="rForn">Fornecedor (nome ou CNPJ)</label><input id="rForn" list="rFornL" autocomplete="off" placeholder="Todos" value="${esc(r.forn ? fornRotulo(r.forn) : '')}"><datalist id="rFornL">${fornUsados().sort((a, b) => a[1].nome.localeCompare(b[1].nome)).map(([c]) => `<option value="${esc(fornRotulo(c))}">`).join('')}</datalist></div>
+        <div><label for="rNum">Número da nota</label><input id="rNum" inputmode="numeric" autocomplete="off" placeholder="Todas" value="${esc(r.num || '')}"></div>
+        <div><label for="rVal">Valor exato (R$)</label><input id="rVal" inputmode="decimal" autocomplete="off" placeholder="Todos" value="${r.val ? esc(reais(r.val)) : ''}"></div>
+      </div>
+      ${nEsp ? '<button class="btn ghost sm" id="rLimpa">Limpar estes filtros</button>' : ''}
+    </details>
+    <button class="btn pri" id="rBtn">Ver relatório</button>
+  </section>
+  <div id="rOut"></div>
+  ${Object.keys(S.fech).length ? `<details class="card fechados"><summary><b>Meses fechados</b> <span class="muted">(${Object.keys(S.fech).length})</span></summary><div class="scroll"><table class="stack sort"><thead><tr><th>Mês</th><th class="n">Lotes</th><th class="n">Notas</th><th class="n">Valor</th><th>Fechado em</th></tr></thead><tbody>${Object.values(S.fech).sort((a, b) => b.mes.localeCompare(a.mes)).map(f => `<tr><td><b>${esc(NOMES_MES[+f.mes.slice(5) - 1])} de ${esc(f.mes.slice(0, 4))}</b></td><td class="n">${f.lotes}</td><td class="n">${f.notas}</td><td class="n">${esc(reais(f.valor))}</td><td>${esc(new Date(f.em).toLocaleDateString('pt-BR'))}${f.porNome ? ' · ' + esc(f.porNome) : ''}</td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
   ordenavel($('#view'));
+  const marca = () => document.querySelectorAll('.chip[data-p]').forEach(c => { const on = c.dataset.p === r.p; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
   const busca = async (tudo) => {
     tudo = tudo === true;
     r.de = $('#rDe').value; r.ate = $('#rAte').value; r.mot = $('#rMot').value; r.forn = acharForn($('#rForn').value); if (r.forn === null) { r.forn = ''; return toast('Fornecedor ou CNPJ não encontrado.'); } r.cid = $('#rCid') ? $('#rCid').value : '';
@@ -977,9 +989,12 @@ function vRel() {
       desenhaRel();
     } catch (e) { console.warn(e); $('#rOut').innerHTML = '<div class="note err">Não foi possível buscar. Tente de novo.</div>'; }
   };
-  $('#rBtn').onclick = () => busca();
-  document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+  $('#rBtn').onclick = () => busca(r.p === 'tudo');
+  ['rDe', 'rAte'].forEach(id => $('#' + id).onchange = () => { r.p = ''; marca(); });
+  const lp = $('#rLimpa'); if (lp) lp.onclick = () => { $('#rForn').value = $('#rNum').value = $('#rVal').value = ''; busca(r.p === 'tudo').then(vRel); };
+  document.querySelectorAll('.chip[data-p]').forEach(b => b.onclick = () => {
     const h = hoje(), p = b.dataset.p; let de = h, ate = h;
+    r.p = p; marca();
     if (p === 'tudo') return busca(true);
     if (p === 'ontem') de = ate = addDias(h, -1);
     else if (p === '7') de = addDias(h, -6);
@@ -1007,24 +1022,55 @@ function agrega(r) {
     nt: itens.length, tot: itens.reduce((s, i) => s + (i.n.valor || 0), 0), lotes, velhas};
 }
 function desenhaRel() {
-  const r = S.rel, ag = agrega(r), ls = r.dados.filter(l => ag.itens.some(i => i.l === l) || (!temFiltroNota(r) && !notasDe(l).length)), nt = ag.nt, tot = ag.tot, porMot = Object.fromEntries(ag.porMot);
-  $('#rOut').innerHTML = nt ? `<div class="slip"><div class="slip-head"><div><span class="k">Período</span><b style="font-size:20px">${r.de === r.ate ? esc(br(r.de)) : esc(br(r.de)) + ' a ' + esc(br(r.ate))}</b></div>
-    <div><span class="k">${ag.lotes} lote${ag.lotes === 1 ? '' : 's'} · ${nt} nota${nt === 1 ? '' : 's'}</span><span class="big">${esc(reais(tot))}</span></div></div>
-    ${ag.velhas.length ? `<div class="note warn" style="margin:12px 16px 0">${ag.velhas.length} nota${ag.velhas.length === 1 ? '' : 's'} velha${ag.velhas.length === 1 ? '' : 's'} (emitida${ag.velhas.length === 1 ? '' : 's'} mais de ${VELHA} dias antes do envio): ${ag.velhas.slice(0, 12).map(i => esc(i.n.numero)).join(', ')}${ag.velhas.length > 12 ? '…' : ''}</div>` : ''}
-    ${ag.porCid.length > 1 ? `<h3 style="padding:16px 16px 0">Por cidade</h3><div class="scroll"><table class="stack sort"><thead><tr><th>Cidade</th><th class="n">Notas</th><th class="n">Valor</th></tr></thead><tbody>${ag.porCid.map(([c, x]) => `<tr><td><b>${esc(c)}</b></td><td class="n">${x.n}</td><td class="n">${esc(reais(x.v))}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    <h3 style="padding:16px 16px 0">Por motorista</h3>
-    <div class="scroll"><table class="stack sort"><thead><tr><th>Motorista</th><th class="n">Lotes</th><th class="n">Notas</th><th class="n">Valor</th></tr></thead><tbody>
-    ${ag.porMot.map(([m, x]) => `<tr><td><b>${esc(m)}</b></td><td class="n">${x.lotes}</td><td class="n">${x.n}</td><td class="n">${esc(reais(x.v))}</td></tr>`).join('')}
-    </tbody></table></div>
-    <h3 style="padding:16px 16px 0">Por fornecedor</h3>
-    <div class="scroll"><table class="stack sort"><thead><tr><th>Fornecedor</th><th class="n">Notas</th><th class="n">Valor</th><th class="n">% do total</th></tr></thead><tbody>
-    ${ag.porForn.map(f => `<tr><td><b>${esc(f.nome)}</b><br><span class="muted">${esc(fmtCnpj(f.cnpj))}</span></td><td class="n">${f.n}</td><td class="n">${esc(reais(f.v))}</td><td class="n">${tot ? (f.v * 100 / tot).toFixed(1).replace('.', ',') : '0'}%</td></tr>`).join('')}
-    </tbody></table></div>
-    <div class="row" style="padding:14px 16px"><button class="btn pri" id="rPdf">Baixar PDF do período</button><button class="btn" id="rXls">Baixar Excel do período</button></div></div>
-    <h2 style="margin:22px 0 10px">Lotes do período</h2>${ls.map(l => cartaoLote(l.id, l)).join('')}` : '<div class="card empty">Nenhuma nota nesse período.</div>';
-  ordenavel($('#rOut'));
-  const b = $('#rPdf'); if (b) b.onclick = pdfPeriodo;
-  const bx = $('#rXls'); if (bx) bx.onclick = async () => baixaXls(await linhasXls(r.dados, r), `relatorio-notas-${r.de}-a-${r.ate}.xlsx`, ag);
+  const r = S.rel, ag = agrega(r), ls = r.dados.filter(l => ag.itens.some(i => i.l === l) || (!temFiltroNota(r) && !notasDe(l).length)).reverse(), nt = ag.nt, tot = ag.tot;
+  const o = $('#rOut'); if (!o) return;
+  if (!nt) { o.innerHTML = `<div class="card empty">Nenhuma nota ${r.de === r.ate ? 'em ' + esc(br(r.de)) : 'de ' + esc(br(r.de)) + ' a ' + esc(br(r.ate))} com esses filtros.</div>`; return; }
+  const filtros = [r.cid && S.cidades[r.cid] && 'Cidade: ' + S.cidades[r.cid].nome, r.mot && S.motoristas[r.mot] && 'Motorista: ' + S.motoristas[r.mot].nome, r.forn && 'Fornecedor: ' + fornRotulo(r.forn), r.num && 'Nota nº ' + r.num, r.val && 'Valor: ' + reais(r.val)].filter(Boolean);
+  const pct = v => tot ? v * 100 / tot : 0, pctTxt = v => pct(v).toFixed(1).replace('.', ',') + '%';
+  const barra = v => `<span class="mini"><i style="width:${Math.max(2, pct(v)).toFixed(1)}%"></i></span>`;
+  const pl = (n, um, varios) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
+  // agrupamentos para abrir em cascata
+  const porLote = new Map(); ls.forEach(l => porLote.set(l.id, {l, it: []})); ag.itens.forEach(i => porLote.get(i.l.id).it.push(i));
+  const porForn = new Map(); ag.itens.forEach(i => { const k = i.n.cnpj || '?'; (porForn.get(k) || porForn.set(k, []).get(k)).push(i); });
+  const gLotes = chave => { const m = new Map(); [...porLote.values()].forEach(g => { const k = chave(g.l); if (g.it.length || !temFiltroNota(r)) (m.get(k) || m.set(k, []).get(k)).push(g); }); return m; };
+  const lotesMot = gLotes(l => l.motoristaNome), lotesCid = gLotes(l => l.cidadeNome || 'Sem cidade');
+  const soma = it => it.reduce((s, i) => s + (i.n.valor || 0), 0);
+  const conteudo = {}; let seq = 0;
+  const linha = (titulo, sub, meta, v, fn, nivel) => { const k = 'g' + (seq++); conteudo[k] = fn;
+    return `<details class="dd${nivel ? ' n2' : ''}" data-k="${k}"><summary><span class="ch" aria-hidden="true"></span><span class="ddN"><b>${titulo}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="ddQ">${meta}</span><span class="ddV">${esc(reais(v))}</span>${nivel ? '' : `<span class="ddP">${barra(v)}${pctTxt(v)}</span>`}</summary><div class="ddC"></div></details>`; };
+  const tabNotas = (it, cols) => `<div class="scroll"><table class="stack sort mini-t"><thead><tr>${cols.includes('envio') ? '<th>Envio</th>' : ''}<th>Nota</th>${cols.includes('forn') ? '<th>Fornecedor</th>' : ''}${cols.includes('mot') ? '<th>Motorista</th>' : ''}<th>Emissão</th><th class="n">Valor</th></tr></thead><tbody>${it.map(({l, n}) => `<tr>${cols.includes('envio') ? `<td>${esc(br(l.data))}</td>` : ''}<td><b>${esc(n.numero)}</b>${n.obs ? `<br><span class="muted">${esc(n.obs)}</span>` : ''}</td>${cols.includes('forn') ? `<td>${esc(fornNome(n))}</td>` : ''}${cols.includes('mot') ? `<td>${esc(l.motoristaNome)}</td>` : ''}<td>${esc(br(n.emissao))}${idade(l.data, n.emissao) > VELHA ? ' <span class="pill velha">velha</span>' : ''}</td><td class="n">${esc(valorTxt(n.valor))}</td></tr>`).join('')}</tbody></table></div>`;
+  const loteLinha = (g, nivel, comMot) => linha(`${esc(br(g.l.data))} <span class="muted">${esc(diaSem(g.l.data))}</span>`, esc([comMot ? g.l.motoristaNome : '', g.l.cidadeNome, g.l.obs].filter(Boolean).join(' · ')), pl(g.it.length, 'nota', 'notas'), soma(g.it),
+    () => (g.it.length ? tabNotas(g.it, ['forn']) : '<p class="muted" style="margin:6px 0">Lote sem notas.</p>') + `<a class="btn sm" href="#lote-${esc(g.l.id)}">Abrir o lote ›</a>`, nivel);
+  const listaLotes = (gs, comMot) => gs.map(g => loteLinha(g, true, comMot)).join('');
+  const grupoLotes = (m) => [...m.entries()].map(([k, gs]) => ({k, gs, it: gs.flatMap(g => g.it)})).sort((a, b) => soma(b.it) - soma(a.it));
+  const abas = [['forn', `Fornecedores (${porForn.size})`], ['mot', `Motoristas (${lotesMot.size})`], ...(lotesCid.size > 1 ? [['cid', `Cidades (${lotesCid.size})`]] : []), ['lotes', `Lotes (${ls.length})`], ['notas', `Todas as notas (${nt})`]];
+  if (!abas.some(([k]) => k === r.aba)) r.aba = r.num || r.val ? 'notas' : 'forn';
+  const MAXN = 400, dica = '<p class="muted ddDica">Toque numa linha para ver o que tem dentro.</p>';
+  const corpo = {
+    forn: () => dica + [...porForn.entries()].sort((a, b) => soma(b[1]) - soma(a[1])).map(([c, it]) => linha(esc(fornNome(it[0].n)), esc(fmtCnpj(c === '?' ? '' : c)), pl(it.length, 'nota', 'notas'), soma(it), () => tabNotas(it.slice().reverse(), ['envio', 'mot']))).join(''),
+    mot: () => dica + grupoLotes(lotesMot).map(x => linha(esc(x.k), '', `${pl(x.gs.length, 'lote', 'lotes')} · ${pl(x.it.length, 'nota', 'notas')}`, soma(x.it), () => listaLotes(x.gs, false))).join(''),
+    cid: () => dica + grupoLotes(lotesCid).map(x => linha(esc(x.k), '', `${pl(x.gs.length, 'lote', 'lotes')} · ${pl(x.it.length, 'nota', 'notas')}`, soma(x.it), () => listaLotes(x.gs, true))).join(''),
+    lotes: () => dica + listaLotes([...porLote.values()], true),
+    notas: () => { const it = ag.itens.slice().reverse(); return `${it.length > MAXN ? `<p class="muted" style="margin:0 0 8px">Mostrando as ${MAXN} mais recentes de ${it.length}. O PDF e o Excel trazem todas.</p>` : ''}<div class="card abaCorpo">${tabNotas(it.slice(0, MAXN), ['envio', 'forn', 'mot'])}</div>`; }
+  };
+  o.innerHTML = `<div class="relHead"><div><span class="muted">${r.p === 'tudo' ? 'Todo o período' : 'Período'}</span><h2>${r.de === r.ate ? esc(br(r.de)) : esc(br(r.de)) + ' a ' + esc(br(r.ate))}</h2>${filtros.length ? `<div class="fAtivos">${filtros.map(f => `<span class="pill">${esc(f)}</span>`).join('')}</div>` : ''}</div>
+    <div class="relAcoes"><button class="btn" id="rPdf">Baixar PDF</button><button class="btn" id="rXls">Baixar Excel</button></div></div>
+    <div class="resumo relRes">
+      <div class="card"><span class="muted">Total</span><b>${esc(reais(tot))}</b></div>
+      <div class="card"><span class="muted">Notas</span><b>${nt.toLocaleString('pt-BR')}</b></div>
+      <div class="card"><span class="muted">Lotes</span><b>${ag.lotes.toLocaleString('pt-BR')}</b></div>
+      <div class="card"><span class="muted">Média por nota</span><b>${esc(reais(Math.round(tot / nt)))}</b></div>
+    </div>
+    ${ag.velhas.length ? `<details class="note warn velhas"><summary>${ag.velhas.length} nota${ag.velhas.length === 1 ? '' : 's'} velha${ag.velhas.length === 1 ? '' : 's'} (emitida${ag.velhas.length === 1 ? '' : 's'} mais de ${VELHA} dias antes do envio)</summary>${ag.velhas.slice(0, 60).map(i => esc(i.n.numero)).join(', ')}${ag.velhas.length > 60 ? '…' : ''}</details>` : ''}
+    <div class="abas" role="tablist">${abas.map(([k, t]) => `<button role="tab" class="aba${r.aba === k ? ' on' : ''}" aria-selected="${r.aba === k}" data-aba="${k}">${t}</button>`).join('')}</div>
+    <div id="rAba" role="tabpanel">${corpo[r.aba]()}</div>`;
+  const abre = d => { const c = d.querySelector(':scope > .ddC'); if (d.open && !c.dataset.ok) { c.dataset.ok = 1; c.innerHTML = conteudo[d.dataset.k](); ordenavel(c); } };
+  if (o._tg) o.removeEventListener('toggle', o._tg, true);
+  o._tg = e => { if (e.target.matches && e.target.matches('details.dd')) abre(e.target); }; o.addEventListener('toggle', o._tg, true);
+  ordenavel(o);
+  o.querySelectorAll('[data-aba]').forEach(b => b.onclick = () => { r.aba = b.dataset.aba; desenhaRel(); });
+  $('#rPdf').onclick = pdfPeriodo;
+  $('#rXls').onclick = async () => baixaXls(await linhasXls(r.dados, r), `relatorio-notas-${r.de}-a-${r.ate}.xlsx`, ag);
 }
 async function pdfPeriodo() {
   const r = S.rel, ag = agrega(r), tot = ag.tot, nt = ag.nt;
