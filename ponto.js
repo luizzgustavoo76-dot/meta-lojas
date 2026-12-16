@@ -193,7 +193,9 @@ function conferirDia(A, dia, NOW, passado){
         else { prev=ini+(J-trab)+PT.almMax; P.prevObs=`com 2h de almoço · almoçar até ${ptHm(lim)}`; }
       }
       P.st='trab'; P.prev=prev; P.agoraTrab=agoraTrab;
-      P.saldoFech = trab+(FECH-ini)-J;
+      /* se ficar até o fechamento: quem ainda não almoçou (e tem jornada com almoço) vai tirar as 2h de almoço no meio */
+      const almPend = (!apr && !intervalos.length && !dom && FECH-ini >= J+PT.almMin) ? PT.almMax : 0;
+      P.saldoFech = trab+(FECH-ini)-almPend-J;
       P.txt=`trabalhando · ${ptH(agoraTrab)} no dia · ${ptH(trecho)} seguidas${!intervalos.length && !apr && J>PT.cont && agoraTrab<J?' · ainda não almoçou':''}`;
       if(apr){
         const ex=agoraTrab-J;
@@ -208,7 +210,7 @@ function conferirDia(A, dia, NOW, passado){
         const exAgora=agoraTrab-J, lim2=ini+(J+PT.maxExtra-trab);
         if(exAgora>PT.maxExtra) add('MAIS DE 2h EXTRAS',n,`já está com ${ptH(exAgora)} de extra (saída prevista era ${ptHm(prev)})`);
         else if(exAgora>0) add('PASSOU DA SAÍDA',n,`saída prevista ${ptHm(prev)} — se ainda estiver na loja já está com +${ptH(exAgora)}; passa de 2h extras às ${ptHm(lim2)}.${prev>CORTE?' A saída prevista é depois da geração do arquivo — pode já ter saído.':' Esqueceu de bater?'}`);
-        else if(P.saldoFech>PT.maxExtra && prev>=FECH-90) add('RISCO DE +2h EXTRAS',n,`saída prevista ${ptHm(prev)}; se ficar até o fechamento faz ${ptH(P.saldoFech)} de extra`);
+        else if(P.saldoFech>PT.maxExtra && prev>=FECH-90) add('RISCO DE +2h EXTRAS',n,`saída prevista ${ptHm(prev)}; se ficar até o fechamento (${ptHm(FECH)}) faz ${ptH(P.saldoFech)} de extra${almPend?' (já descontando as 2h de almoço)':''}`);
       }
       if(REF-prev>3*60) add('PERDA: NÃO VOLTOU / BATIDA FALTANDO',n,`última batida ${ptHm(ini)}, sem saída há mais de 3h do previsto`,{tipo:'perda'});
     }
