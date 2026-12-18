@@ -280,6 +280,12 @@ async function importarRelatorioTrocas(f){
   closeModal();
   if(!r){ toast('Esse arquivo não parece o “Resumo de produtos transferidos” do sistema.', 6000); return null; }
   await sugerirSetores(r.deps.flatMap(dp=>dp.itens), prod);
+  const rep=await trocaRepetida(r, {todos:r.deps.flatMap(dp=>dp.itens)});
+  const repHtml = !rep? '' : rep.tipo==='mesmo'
+    ? `<div class="note warn small" style="margin-bottom:8px">⚠ <b>Esse relatório já foi importado</b> (${fD(rep.ini)} a ${fD(rep.fim)}, mesmos produtos e valores). Salvar de novo só regrava o mesmo.</div>`
+    : rep.cruza
+    ? `<div class="note warn small" style="margin-bottom:8px">ℹ️ <b>Mesmos produtos e valores do relatório de ${fD(rep.ini)} a ${fD(rep.fim)}</b> (${brl(rep.custo)}). Os dois períodos têm dia em comum, então normalmente está certo: as trocas foram só nesse dia. Se for o mesmo arquivo com a data trocada, cancele.</div>`
+    : `<div class="note err small" style="margin-bottom:8px">⚠ <b>Relatório igual ao de ${fD(rep.ini)} a ${fD(rep.fim)}</b>, já importado: mesmos produtos e valores (${brl(rep.custo)}), em dias diferentes. Parece o mesmo arquivo com outra data — se for, cancele para não contar duas vezes.</div>`;
   const por=new Map();
   for(const dp of r.deps) for(const it of dp.itens){ const s=prod.get(String(it.c)) || setorPorDescricao(it.d) || DEP_TROCA[normN2(dp.nome)] || ''; if(!por.has(s)) por.set(s,[]); por.get(s).push({...it, dep:dp.nome}); }
   const grupos=[...por.entries()].flatMap(([setor,itens])=> setor? [{setor, itens}] : itens.map(it=>({setor:'', itens:[it], um:it}))).map(g=>({...g, c:round2(g.itens.reduce((a,i)=>a+i.tc,0))})).sort((a,b)=>(a.setor?1:0)-(b.setor?1:0) || b.c-a.c);
@@ -290,14 +296,14 @@ async function importarRelatorioTrocas(f){
       <div class="kpi"><div class="l">Período</div><div class="v" style="font-size:20px">${fD(r.periodo.ini)} a ${fD(r.periodo.fim)}</div><div class="d">filial ${esc(r.origem)} → ${esc(r.destino)}</div></div>
       <div class="kpi"><div class="l">Total a custo</div><div class="v" style="font-size:20px">${brl(r.custo)}</div><div class="d">${r.itens} produtos · a preço de venda ${brl0(r.venda)}</div></div>
     </div>
-    ${r.total?(Math.abs(r.total.custo-r.custo)<1?'<div class="note small" style="background:var(--good-bg);border-color:#a9d8b8">✔ Conferido: bate com o TOTAL GERAL do relatório.</div>':`<div class="note err small">A soma (${brl(r.custo)}) não bate com o TOTAL GERAL (${brl(r.total.custo)}).</div>`):''}
+    ${repHtml}${r.total?(Math.abs(r.total.custo-r.custo)<1?'<div class="note small" style="background:var(--good-bg);border-color:#a9d8b8">✔ Conferido: bate com o TOTAL GERAL do relatório.</div>':`<div class="note err small">A soma (${brl(r.custo)}) não bate com o TOTAL GERAL (${brl(r.total.custo)}).</div>`):''}
     <p class="small muted" style="margin:8px 0 6px">Cada produto foi para o setor pelo cadastro de produtos (ou pela descrição / departamento). Confira as linhas em amarelo.</p>
     <div class="tw" style="max-height:320px;overflow:auto"><table><thead><tr><th>Grupo</th><th class="n">Produtos</th><th class="n">Custo</th><th>Setor do site</th></tr></thead><tbody>
       ${grupos.map((g,i)=>`<tr style="${g.setor?'':'background:#fff6dc'}"><td>${g.setor?esc(nomeSetor(g.setor)):g.um?'<b>'+esc(String(g.um.c))+' '+esc(cap1(g.um.d))+'</b><div class="small" style="color:var(--bad)">sem setor: escolha</div>':'<b>Não identificados</b><div class="small muted">'+esc(g.itens.slice().sort((a,b)=>b.tc-a.tc).slice(0,4).map(x=>cap1(x.d)).join(', '))+'…</div>'}</td><td class="n">${g.itens.length}</td><td class="n">${brl0(g.c)}</td><td><select data-g="${i}" style="border:1px solid var(--line);border-radius:8px;padding:4px 6px">${opcoes(g.setor)}</select></td></tr>`).join('')}
     </tbody></table></div>
     <p class="small muted" style="margin-top:8px">As trocas entram na análise (aba Trocas do setor, Painel e tela Perdas da loja), separadas da perda: não mexem na perda lançada nem no teto.</p>
     <div id="rtErr" class="note err small hide"></div>
-    <div class="row" style="margin-top:12px"><div class="sp"></div><button class="btn" id="mN">Cancelar</button><button class="btn p" id="mY">Salvar trocas</button></div>`);
+    <div class="row" style="margin-top:12px"><div class="sp"></div><button class="btn" id="mN">Cancelar</button><button class="btn p" id="mY">${rep&&rep.tipo==='outro'&&!rep.cruza?'Salvar mesmo assim':'Salvar trocas'}</button></div>`);
   pendentesNoTopo(m,'select[data-g]'); setinhasProdutos(m,'select[data-g]', sl=>grupos[+sl.dataset.g].itens);
   $('#mN',m).onclick=()=>{ closeModal(); resolver(null); };
   $('#mY',m).onclick=async()=>{
@@ -353,12 +359,14 @@ async function renderTrocasSetor(box, s){
   let ls=[]; try{ ls=await q(S.sb.from('analise_trocas').select('id,periodo_inicio,periodo_fim,custo').eq('setor_id',sid).order('periodo_fim',{ascending:false}).order('periodo_inicio',{ascending:true}).limit(60)); }catch(e){ box.innerHTML=`<div class="note err">Erro: ${esc(e.message)}</div>`; return; }
   if(!vivo()) return;
   if(!ls.length){ box.innerHTML=`<div class="row" style="margin-bottom:10px">${trocaSetorSel(sid)}</div><div class="card empty"><h2>Nenhuma troca do ${esc(s.nome)} ainda</h2><p>${S.gerente?'Importe o “Resumo de produtos transferidos” (trocas) do sistema. O site separa os produtos por setor e mostra o que mais vai para troca.':'Assim que o gerente importar o relatório de trocas, a análise aparece aqui.'}</p><div style="margin-top:12px">${btnImp}</div></div>`; ligar(); ligarTrocaSetorSel(); return; }
-  S.trSel=S.trSel||{}; const selId=ls.some(x=>x.id===S.trSel[sid])?S.trSel[sid]:ls[0].id;
-  let a, ly=null, lojaTot=0, venda=0;
+  S.trSel=S.trSel||{}; const limpo=trPeriodosLimpos(ls); const selId=ls.some(x=>x.id===S.trSel[sid])?S.trSel[sid]:(limpo.find(x=>x.periodo_inicio.endsWith('-01'))||limpo[0]||ls[0]).id;
+  if(!limpo.some(x=>x.id===selId)) S.trTodos=true;
+  let a, ly=null, lojaTot=0, venda=0, VP={m:new Map(), ate:null};
   try{ a=(await q(S.sb.from('analise_trocas').select('*').eq('id',selId)))[0];
     ly=(await q(S.sb.from('analise_trocas').select('custo,dados,periodo_inicio,periodo_fim').eq('setor_id',sid).eq('periodo_inicio',addAnos(a.periodo_inicio,-1)).eq('periodo_fim',addAnos(a.periodo_fim,-1)).limit(1)))[0]||null;
     lojaTot=(await q(S.sb.from('analise_trocas').select('custo').eq('periodo_inicio',a.periodo_inicio).eq('periodo_fim',a.periodo_fim))).reduce((x,r)=>x+(+r.custo||0),0);
     venda=(await todasLinhas(()=>S.sb.from('lancamentos').select('venda').eq('setor_id',sid).gte('data',a.periodo_inicio).lte('data',a.periodo_fim))).reduce((x,r)=>x+(+r.venda||0),0);
+    VP=a.periodo_inicio.endsWith('-01')? await trVendaProdutos(a.periodo_inicio, a.periodo_fim, sid) : {m:new Map(), ate:null};
   }catch(e){ box.innerHTML=`<div class="note err">Erro: ${esc(e.message)}</div>`; return; }
   if(!vivo()) return;
   const its=a.dados.itens.slice().sort((x,y)=>y.tc-x.tc); const tot=+a.custo||0;
@@ -368,16 +376,17 @@ async function renderTrocasSetor(box, s){
   const porDep={}; for(const i of its){ const k=i.dep||'—'; porDep[k]=(porDep[k]||0)+i.tc; }
   const subiu=ly? its.map(i=>({i,d:i.tc-((lyMap.get(String(i.c))||{}).tc||0)})).filter(x=>x.d>0).sort((x,y)=>y.d-x.d).slice(0,3):[];
   box.innerHTML=`
-    <div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">${trocaSetorSel(sid)}<label class="f" style="margin:0">Período<select id="trSel">${ls.map(x=>`<option value="${x.id}" ${x.id===a.id?'selected':''}>${fD(x.periodo_inicio)} a ${fD(x.periodo_fim)} · ${brl0(+x.custo)}</option>`).join('')}</select></label><div class="sp"></div>${btnImp}</div>
+    <div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">${trocaSetorSel(sid)}<label class="f" style="margin:0">Período<select id="trSel">${trOpcoesPeriodo(ls, a.id, S.trTodos, x=>x.id, x=>`${fD(x.periodo_inicio)} a ${fD(x.periodo_fim)} · ${brl0(+x.custo)}`)}</select></label><label class="small muted" style="display:flex;gap:4px;align-items:center;margin:0 0 2px"><input type="checkbox" id="trTodos" ${S.trTodos?'checked':''}> ver todos os relatórios</label><div class="sp"></div>${btnImp}</div>
     <div class="grid kpis">
       <div class="kpi hero"><div class="l">Trocas de ${fD(a.periodo_inicio)} até ${fD(a.periodo_fim)}</div><div class="v">${brl0(tot)}</div><div class="d">a custo · ${its.length} produtos · a preço de venda ${brl0(+a.venda)}</div></div>
       <div class="kpi"><div class="l">Sobre a venda do setor</div><div class="v">${venda?pctBR(tot/venda,2):'—'}</div><div class="d">venda lançada no período: ${brl0(venda)}</div></div>
       <div class="kpi"><div class="l">Parte das trocas da loja</div><div class="v">${lojaTot?pctBR(tot/lojaTot,0):'—'}</div><div class="d">trocas da loja no período: ${brl0(lojaTot)}</div></div>
       <div class="kpi"><div class="l">Ano passado, mesmo período</div><div class="v">${ly?brl0(+ly.custo):'—'}</div><div class="d">${ly?varP(tot,+ly.custo)+' em relação ao ano passado':'importe o relatório de trocas do ano passado para comparar'}</div></div>
     </div>
-    <div id="trCal"></div>
+    <div id="trCal"></div><div id="trRec"></div>
     <div class="card" style="margin-top:12px"><h2>👀 Onde olhar primeiro</h2><ul class="small" style="margin:6px 0 0 18px;line-height:1.6">
       <li><b>${n80} produto(s)</b> fazem 80% das trocas do setor.</li>
+      ${(()=>{ const al=its.map(i=>({i,p:trPctVenda(i,VP)})).filter(x=>x.p!=null && x.p>=0.1 && x.i.tc>=20).sort((x,y)=>y.p-x.p).slice(0,3); return al.length?`<li>Troca alta perto do que vende: ${al.map(x=>`<b>${esc(cap1(x.i.d))}</b> trocou ${pctBR(x.p,0)} da venda`).join(' · ')}</li>`:''; })()}
       ${its.slice(0,3).map(i=>`<li><span class="muted small">${esc(i.c)}</span> <b>${esc(cap1(i.d))}</b> — ${brl0(i.tc)} (${pctBR(i.tc/tot,0)} das trocas do setor; ${qtBR(i.q)} un/kg)</li>`).join('')}
       ${its.length>1?`<li>Menor troca: <b>${esc(cap1(its[its.length-1].d))}</b> — ${brl(its[its.length-1].tc)}</li>`:''}
       ${subiu.length?`<li>Mais subiram contra o ano passado: ${subiu.map(x=>`<b>${esc(cap1(x.i.d))}</b> +${brl0(x.d)}`).join(' · ')}</li>`:''}
@@ -385,11 +394,12 @@ async function renderTrocasSetor(box, s){
     </ul></div>
     <div class="card" style="margin-top:12px">
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">Produtos</h2><div class="sp"></div><input id="trBusca" placeholder="Buscar produto…" style="border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-width:150px"></div>
-      <div class="tw" style="max-height:60vh"><table class="ord"><thead><tr><th class="m-hide">#</th><th>Produto</th><th class="n m-hide">Qtd</th><th class="n m-hide">Custo un.</th><th class="n">Custo</th><th class="n m-hide">Preço venda</th>${ly?'<th class="n m-hide">Ano pass.</th>':''}<th class="n">Part.</th></tr></thead><tbody id="trBody"></tbody></table></div>
+      <div class="tw" style="max-height:60vh"><table class="ord"><thead><tr><th class="m-hide">#</th><th>Produto</th><th class="n m-hide">Qtd</th><th class="n m-hide">Custo un.</th><th class="n">Custo</th><th class="n m-hide">Preço venda</th>${ly?'<th class="n m-hide">Ano pass.</th>':''}<th class="n" title="troca a preço de venda ÷ venda do produto no período">% venda</th><th class="n">Part.</th></tr></thead><tbody id="trBody"></tbody></table></div>
     </div>`;
   const desenha=()=>{ const t=normN2($('#trBusca').value);
-    $('#trBody').innerHTML=its.map((i,k)=>({i,k})).filter(({i})=>!t||normN2(i.d).includes(t)||String(i.c)===t).slice(0,400).map(({i,k})=>{ const o=lyMap.get(String(i.c)); return `<tr><td class="muted m-hide">${k+1}</td><td><span class="muted small">${k+1}º · ${esc(i.c)}</span> ${esc(cap1(i.d))}<div class="small muted m-only">${qtBR(i.q)} un/kg · ${brl(i.cu)}/un · venda ${brl(i.tv)}${ly?` · ano pass. ${o?brl(o.tc):'—'}`:''}</div></td><td class="n m-hide">${qtBR(i.q)}</td><td class="n m-hide">${brl(i.cu)}</td><td class="n"><b>${brl(i.tc)}</b></td><td class="n m-hide">${brl(i.tv)}</td>${ly?`<td class="n m-hide">${o?brl(o.tc)+`<div class="small muted">${qtBR(o.q)} un/kg</div>`:'—'}</td>`:''}<td class="n" style="min-width:70px">${pctBR(i.tc/tot,1)}${barraPct(i.tc/its[0].tc)}</td></tr>`; }).join('')||'<tr><td colspan="8" class="muted">Nada encontrado.</td></tr>'; };
-  $('#trBusca').oninput=desenha; desenha(); cardTrocasDia($('#trCal'), sid); ligarTrocaSetorSel();
+    $('#trBody').innerHTML=its.map((i,k)=>({i,k})).filter(({i})=>!t||normN2(i.d).includes(t)||String(i.c)===t).slice(0,400).map(({i,k})=>{ const o=lyMap.get(String(i.c)); return `<tr><td class="muted m-hide">${k+1}</td><td><span class="muted small">${k+1}º · ${esc(i.c)}</span> ${esc(cap1(i.d))}<div class="small muted m-only">${qtBR(i.q)} un/kg · ${brl(i.cu)}/un · venda ${brl(i.tv)}${ly?` · ano pass. ${o?brl(o.tc):'—'}`:''}</div></td><td class="n m-hide">${qtBR(i.q)}</td><td class="n m-hide">${brl(i.cu)}</td><td class="n"><b>${brl(i.tc)}</b></td><td class="n m-hide">${brl(i.tv)}</td>${ly?`<td class="n m-hide">${o?brl(o.tc)+`<div class="small muted">${qtBR(o.q)} un/kg</div>`:'—'}</td>`:''}<td class="n">${trPctTag(trPctVenda(i,VP))}</td><td class="n" style="min-width:70px">${pctBR(i.tc/tot,1)}${barraPct(i.tc/its[0].tc)}</td></tr>`; }).join('')||'<tr><td colspan="9" class="muted">Nada encontrado.</td></tr>'; };
+  $('#trBusca').oninput=desenha; desenha(); cardTrocasDia($('#trCal'), sid); cardTrocasExtras($('#trRec'), sid, a); ligarTrocaSetorSel();
   $('#trSel').onchange=e=>{ S.trSel[sid]=+e.target.value; renderTrocasSetor(box,s); };
+  $('#trTodos').onchange=e=>{ S.trTodos=e.target.checked; renderTrocasSetor(box,s); };
   ligar();
 }

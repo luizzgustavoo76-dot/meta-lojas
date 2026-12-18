@@ -106,23 +106,25 @@ async function cardTrocasDia(box, sid){
   const doc=curDoc(); if(!doc||!box) return; const mes=doc.mes, ini=mes+'-01', fim=S.cutoff||todayIso();
   let rows; try{ rows=await q(S.sb.from('analise_trocas').select('periodo_inicio,periodo_fim,custo,dados').eq('setor_id',sid).gte('periodo_fim',ini).lte('periodo_fim',fimDoMes(mes))); }catch(_){ return; }
   if(!box.isConnected) return;
-  const R=new Map(rows.map(r=>[r.periodo_inicio+'|'+r.periodo_fim,r])), D={};
-  for(const k of diasDoMes(mes)) if(k<=fim){ const x=trocasDoDia(R, ini, k); if(x) D[k]=x; }
+  // dia sem troca (o acumulado não mudou) ≠ dia sem relatório (trocas2.js)
+  const { D }=trocaDias(rows, ini, fim);
   const n=Object.keys(D).length;
-  if(!n){ box.innerHTML=`<div class="card" style="margin-top:12px"><h2 style="margin:0">📅 Trocas dia a dia</h2><p class="small muted" style="margin:6px 0 0">Ainda não tem relatório de trocas de um dia só neste mês. ${S.gerente?'Importe o relatório de trocas de cada dia (por exemplo, de 19/11 a 19/11): o site monta o calendário e soma no acumulado do mês.':'Assim que o gerente importar os relatórios de cada dia, o calendário aparece aqui.'}</p></div>`; return; }
-  const mx=Math.max(0,...Object.values(D).map(x=>x.v))||1, venda=k=>+(doc.dias?.[k]?.vendas?.[sid]||0);
-  const cel=k=>{ const x=D[k], dd=+k.slice(8); if(!x) return k<=fim? `<div class="cal-c cal-vazio" title="sem relatório do dia"><span class="cal-n">${dd}</span><span class="cal-p">sem rel.</span></div>` : null;
-    const a=x.v>0? 0.12+0.6*x.v/mx : 0, vd=venda(k);
-    return `<button type="button" class="cal-c" data-dia="${k}" aria-expanded="false" style="background:${x.v>0?`rgba(42,120,214,${a.toFixed(2)})`:'#fff'}" title="${fD(k)}: trocas ${brl0(x.v)}"><span class="cal-n">${dd}</span><span class="cal-v">${x.v>0?curtoBR(x.v):'—'}</span><span class="cal-p">${x.v>0&&vd?pctBR(x.v/vd,1):''}</span></button>`; };
+  if(!n){ box.innerHTML=`<div class="card" style="margin-top:12px"><h2 style="margin:0">📅 Trocas dia a dia</h2><p class="small muted" style="margin:6px 0 0">Ainda não tem relatório de trocas neste mês. ${S.gerente?'Importe o relatório de trocas de cada dia (por exemplo, de 19/11 a 19/11): o site monta o calendário e soma no acumulado do mês.':'Assim que o gerente importar os relatórios de cada dia, o calendário aparece aqui.'}</p></div>`; return; }
+  const mx=Math.max(0,...Object.values(D).map(x=>x.tipo==='junto'?x.v/x.n:x.v))||1, venda=k=>+(doc.dias?.[k]?.vendas?.[sid]||0);
+  const cel=k=>{ const x=D[k], dd=+k.slice(8); if(!x) return k<=fim? `<div class="cal-c cal-vazio" title="falta o relatório de trocas desse dia"><span class="cal-n">${dd}</span><span class="cal-p">sem rel.</span></div>` : null;
+    if(x.tipo==='zero') return `<button type="button" class="cal-c" data-dia="${k}" aria-expanded="false" style="background:#fff" title="${fD(k)}: sem troca"><span class="cal-n">${dd}</span><span class="cal-v">R$ 0</span><span class="cal-p">sem troca</span></button>`;
+    const vd=venda(k), vv=x.tipo==='junto'? x.v/x.n : x.v, a=vv>0? 0.12+0.6*vv/mx : 0;
+    return `<button type="button" class="cal-c" data-dia="${k}" aria-expanded="false" style="background:${vv>0?`rgba(42,120,214,${a.toFixed(2)})`:'#fff'}${x.tipo==='junto'?';outline:1px dashed #2a78d6;outline-offset:-3px':''}" title="${fD(k)}: ${x.tipo==='junto'?`relatório junto de ${fD(x.de)} a ${fD(x.ate)}: ${brl0(x.v)}`:'trocas '+brl0(x.v)}"><span class="cal-n">${dd}</span><span class="cal-v">${x.tipo==='junto'?(k===x.ate?curtoBR(x.v):'⤵'):(x.v>0?curtoBR(x.v):'0')}</span><span class="cal-p">${x.tipo==='junto'?`${x.n} dias juntos`:(vd&&x.v>0?pctBR(x.v/vd,1):'')}</span></button>`; };
   box.innerHTML=`<div class="card" style="margin-top:12px"><div class="row" style="flex-wrap:wrap;gap:6px"><h2 style="margin:0">📅 Trocas dia a dia</h2><div class="sp"></div><span class="small muted">${mesLabel(mes)} · ${n} dia(s) com relatório</span></div>
     ${calGrid(mes, cel, null)}
-    <p class="small muted" style="margin:6px 0 0">Valores em R$ a custo e % da venda do dia · quanto mais azul, mais trocou · "sem rel." = falta o relatório de trocas só desse dia · 👆 toque num dia para ver os produtos.</p>
+    <p class="small muted" style="margin:6px 0 0">Valores em R$ a custo e % da venda do dia · quanto mais azul, mais trocou · "R$ 0 · sem troca" = o acumulado não mudou · tracejado = relatório que juntou alguns dias · "sem rel." = falta o relatório desse dia · 👆 toque num dia para ver os produtos.</p>
     <div class="cal-det hide"></div></div>`;
   ligarCal(box, (k, cd)=>{
     const x=D[k], w=new Date(k+'T12:00:00').getDay(), ls=x.itens.filter(i=>i.tc>0.009).sort((a,b)=>b.tc-a.tc), top=ls.slice(0,12), vd=venda(k);
-    cd.innerHTML=`<div class="dsm-h"><b>${cap1(DOW_NOME[w])}, ${fD(k)}</b> · trocas <b>${brl0(x.v)}</b>${vd?` · ${pctBR(x.v/vd,2)} da venda de ${brl0(vd)}`:''}</div>
+    if(x.tipo==='zero'){ cd.innerHTML=`<div class="dsm-h"><b>${cap1(DOW_NOME[w])}, ${fD(k)}</b> · <b>sem troca</b></div><div class="small muted" style="margin-top:4px">O relatório acumulado ${x.de===x.ate?'':`de ${fD(x.de)} a ${fD(x.ate)} `}não mudou: não teve produto transferido para troca${x.de===x.ate?' nesse dia':' nesses dias'}.</div>`; return; }
+    cd.innerHTML=`<div class="dsm-h"><b>${cap1(DOW_NOME[w])}, ${fD(k)}</b> · ${x.tipo==='junto'?`relatório junto de <b>${fD(x.de)} a ${fD(x.ate)}</b> (${x.n} dias): <b>${brl0(x.v)}</b> <span class="small muted">— não dá para separar por dia</span>`:`trocas <b>${brl0(x.v)}</b>${vd?` · ${pctBR(x.v/vd,2)} da venda de ${brl0(vd)}`:''}`}</div>
       ${ls.length?`<div class="dsm-pl small" style="margin-top:6px">${top.map(i=>`<div><span>${esc(cap1(i.d))} <span class="muted">${esc(String(i.c))}</span></span><span class="muted">${qtBR(i.q)} un/kg</span><b>${brl(i.tc)}</b></div>`).join('')}</div>
-      <div class="small muted" style="margin-top:4px">${ls.length} produto(s)${ls.length>top.length?` · mostrando os ${top.length} maiores`:''}${top[0]&&x.v?` · <b>${esc(cap1(top[0].d))}</b> foi ${pctBR(top[0].tc/x.v,0)} das trocas do dia`:''}</div>`:'<div class="small muted" style="margin-top:4px">Nenhum produto trocado nesse dia.</div>'}`;
+      <div class="small muted" style="margin-top:4px">${ls.length} produto(s)${ls.length>top.length?` · mostrando os ${top.length} maiores`:''}${top[0]&&x.v?` · <b>${esc(cap1(top[0].d))}</b> foi ${pctBR(top[0].tc/x.v,0)} das trocas ${x.tipo==='junto'?'desses dias':'do dia'}`:''}</div>`:'<div class="small muted" style="margin-top:4px">Nenhum produto trocado nesse dia.</div>'}`;
   });
 }
 function somarTrocas(base, dia){
