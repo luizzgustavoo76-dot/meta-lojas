@@ -212,7 +212,7 @@ async function renderPrecos(app){
     const dir = !x.nosso ? '<span class="small muted">sem nosso preço</span>' : x.dif==null ? '<span class="small muted">sem preço do concorrente</span>' : x.dif>=PP.caroMin ? `<b style="color:var(--bad)">${pp(x.dif)}</b><span class="small muted">mais caro</span>` : x.dif<=-PP.caroMin ? `<b style="color:var(--good)">${pp(x.dif)}</b><span class="small muted">mais barato</span>` : `<b>${pp(x.dif)}</b><span class="small muted">no mesmo preço</span>`;
     return `<div class="pp-i"><div class="pp-p">${cod(x)} <b>${esc(cap1(x.d))}</b>${x.cv?` <span class="pp-promo">${x.cv==='A'?'⭐ ':''}curva ${x.cv}${x.rank?' · #'+x.rank:''}</span>`:''}${x.setor?` <span class="small muted">· ${esc(nomeSetor(x.setor))}</span>`:''}
       <div class="small">nosso <b>${x.nosso?pr(x.nosso):'—'}</b>${x.custo>0?` · custo ${pr(x.custo)}`:''}${x.mgAtual!=null?` · margem <b>${x.mgAtual.toFixed(1).replace('.',',')}%</b>${x.mgAlvo!=null?` (alvo ${x.mgAlvo.toFixed(0)}%)`:''}`:''} · venda ${x.vMes?brl0(x.vMes)+'/mês':'sem venda no mês'}</div>
-      <div class="small">${cs.lst}</div>${cs.media}${x.dif!=null&&x.dif>=PP.caroMin?veredito(x):''}${b?`<div class="small">sugestão <b>${pr(b.sug)}</b> (ainda abaixo do concorrente)${b.ganho>0?` · ganha <b style="color:var(--good)">${brl0(b.ganho)}/mês</b>`:''}</div>`:''}</div><div class="pp-n">${dir}</div></div>`; };
+      <div class="small">${cs.lst}</div>${cs.media}${x.dif!=null&&x.dif>=PP.caroMin?veredito(x):''}${b?`<div class="small">sugestão <b>${pr(b.sug)}</b> (ainda abaixo do concorrente)${b.ganho>0?` · ganha <b style="color:var(--good)">${brl0(b.ganho)}/mês</b>`:''}</div>`:''}<button class="btn" data-hist="${esc(x.c)}" data-histd="${esc(cap1(x.d))}" style="margin-top:6px;font-size:12.5px;padding:4px 10px">📈 histórico de preço</button></div><div class="pp-n">${dir}</div></div>`; };
   const procurar=()=>{ const raw=($('#ppQ').value||'').trim(); S.ppQ=raw; const out=$('#ppAchados'); if(!raw){ out.innerHTML=''; return; }
     const t=normN2(raw), pal=t.split(/[^A-Z0-9]+/).filter(Boolean), soNum=/^\d+$/.test(raw);
     const ach=A0.ls.filter(x=>{ const c=String(x.c); if(soNum && (c===raw || c.startsWith(raw))) return true; const ps=normN2(x.d).split(/[^A-Z0-9]+/).filter(Boolean); return pal.every(w=>c===w || ps.some(p=>p.startsWith(w))); })
@@ -260,3 +260,26 @@ async function cardPrecosPainel(el){
     </div>
     ${top.length?`<div class="small" style="margin-top:8px"><b>Olhe primeiro:</b> ${top.map(x=>`${esc(cap1(x.d))} (${pctBR(x.dif,0)} mais caro)`).join(' · ')}</div>`:''}</div>`;
 }
+
+
+/* ---------- histórico de preço de um produto em todas as pesquisas ---------- */
+document.addEventListener('click',async e=>{
+  const b=e.target.closest&&e.target.closest('[data-hist]'); if(!b) return; e.preventDefault();
+  const cod=b.dataset.hist, nome=b.dataset.histd||cod;
+  const m=modal(`<h2>📈 ${esc(cod)} ${esc(nome)}</h2><div id="hsBox"><span class="spin"></span> Buscando nas pesquisas…</div><div class="row" style="margin-top:12px"><div class="sp"></div><button class="btn" id="mN">Fechar</button></div>`);
+  $('#mN',m).onclick=closeModal;
+  let H=[]; try{ H=(await q(S.sb.rpc('historico_preco',{p_cod:cod})))||[]; }catch(er){ $('#hsBox',m).innerHTML=`<div class="note err">${esc(er.message||er)}</div>`; return; }
+  if(!H.length){ $('#hsBox',m).innerHTML='<p class="small muted">Esse produto não aparece em nenhuma pesquisa.</p>'; return; }
+  const cN=(H[H.length-1].concorrentes||[]).map(nomeConc);
+  const pv=(c)=> c&&c.p>0? c.p : null;
+  const cel=(v,ant,promo)=>{ if(v==null) return '<td class="n muted">—</td>'; const d=ant!=null&&ant!==v? v-ant : 0;
+    return `<td class="n"><b>${brl(v)}</b>${promo?' <span class="pp-promo">promo</span>':''}${d?`<div class="small" style="color:${d<0?'var(--good)':'var(--bad)'}">${d<0?'▼':'▲'} ${brl(Math.abs(d))}</div>`:''}</td>`; };
+  const rows=H.map((h,i)=>{ const a=H[i-1]; return `<tr><td>nº ${h.numero}<div class="small muted">${fD(h.periodo_fim)}</div></td>${cel(+h.cad||null, a? (+a.cad||null):null)}${cN.map((_,k)=>cel(pv(h.conc?.[k]), a? pv(a.conc?.[k]):null, h.conc?.[k]?.promo)).join('')}</tr>`; }).reverse().join('');
+  // resumo: quem mudou de preço
+  const serie=k=>H.map(h=> k<0? (+h.cad||null) : pv(h.conc?.[k])).filter(v=>v!=null);
+  const res=[['Nosso',-1],...cN.map((n,k)=>[n,k])].map(([n,k])=>{ const s=serie(k); if(!s.length) return `${n}: não pesquisado`; const mn=Math.min(...s), mx=Math.max(...s);
+    return mn===mx? `${n}: ${brl(mn)} em todas` : `${n}: de ${brl(s[0])} para ${brl(s[s.length-1])} (menor ${brl(mn)}, maior ${brl(mx)})`; });
+  $('#hsBox',m).innerHTML=`<p class="small" style="margin:0 0 8px">${res.map(esc).join('<br>')}</p>
+    <div class="tw" style="max-height:55vh"><table><thead><tr><th>Pesquisa</th><th class="n">Nosso</th>${cN.map(n=>`<th class="n">${esc(n)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="small muted" style="margin:6px 0 0">Mais recente em cima. ▲▼ = mudou em relação à pesquisa anterior.</p>`;
+});
