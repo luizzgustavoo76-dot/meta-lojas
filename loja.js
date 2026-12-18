@@ -141,6 +141,17 @@ async function cardChecklist(app){
   try{
     const [lv, av, ap, ab, aa, at] = await Promise.all([ q(S.sb.from('lancamentos').select('data').not('venda','is',null).order('data',{ascending:false}).limit(1)), ult('analise_vendas',b=>b.gte('periodo_fim',ontem.slice(0,8)+'01')), ult('analise_perdas',b=>b.gte('periodo_fim',ontem.slice(0,8)+'01')), ult('analise_bandeja',b=>b.gte('periodo_fim',ontem.slice(0,8)+'01')), ult('analise_acertos',b=>b.gte('periodo_fim',ontem.slice(0,8)+'01')), ult('analise_trocas',b=>b.gte('periodo_fim',ontem.slice(0,8)+'01')) ]);
     d={ lv:lv[0]?.data||null, av, ap, ab, aa, at };
+    /* venda dentro do normal: cada um dos últimos 7 dias × média do mesmo dia da semana nas 4 semanas anteriores.
+       Pega relatório tirado cedo demais (ex.: 14/12 veio R$ 5,6 mil menor no relatório da manhã). */
+    try{ const de=isoOf(new Date(Date.now()-40*864e5));
+      const ls=await todasLinhas(()=>S.sb.from('lancamentos').select('data,venda').gte('data',de).lte('data',ontem));
+      const tot={}; for(const x of ls) tot[x.data]=(tot[x.data]||0)+(+x.venda||0);
+      const rels=await q(S.sb.from('relatorios_venda').select('periodo_inicio,periodo_fim,criado_em').eq('tipo','vendas').gte('periodo_fim',isoOf(new Date(Date.now()-9*864e5))).order('criado_em',{ascending:false}).limit(40));
+      const baixo=[]; for(let k=1;k<=7;k++){ const dia=isoOf(new Date(Date.now()-k*864e5)); if(dia>ontem || !tot[dia]) continue;
+        const ant=[7,14,21,28].map(w=>tot[isoOf(new Date(new Date(dia+'T12:00:00Z').getTime()-w*864e5))]).filter(v=>v>0); if(ant.length<2) continue;
+        const media=ant.reduce((a,b)=>a+b,0)/ant.length, pct=tot[dia]/media;
+        if(pct<0.85){ const r=rels.find(x=>x.periodo_fim===dia); baixo.push({dia, v:tot[dia], media, pct, imp:r?.criado_em||null}); } }
+      d.vn={baixo}; }catch(_){ }
     /* ponto de ontem: o arquivo do relógio chegou até ontem? tem falta (pela escala) ou batida faltando sem justificar? */
     try{ if(S.gerente && typeof carregarPonto==='function'){ const arq=(await q(S.sb.from('ponto_arquivos').select('ultimo_dia').order('criado_em',{ascending:false}).limit(1)))[0]||null;
       let fal=[], bf=[]; if(arq && arq.ultimo_dia>=ontem){ const A=await carregarPonto(ontem); const R=conferirDia(A,ontem,1440,true);
@@ -164,6 +175,9 @@ async function cardChecklist(app){
     [st(d.at?.periodo_fim>=ontem, !!d.at), 'Trocas por produto', ate(d.at)+falta(d.at), 'Relatório de trocas — perecíveis, mercearias, bebidas, limpeza e outros'],
     [st(d.ab?.periodo_fim>=ontem, !!d.ab), 'Embandeijados', ate(d.ab)+falta(d.ab), 'Vendas por classe (açougue e hortifrúti) — todo dia, como a venda'],
     [st(d.vs && Math.abs(d.vs.dif)<=1, !!d.vs && Math.abs(d.vs.dif)<=50), 'Venda conferida com o sistema', !d.vs ? 'importe um relatório de vendas para conferir' : Math.abs(d.vs.dif)<=1 ? `bate com o TOTAL GERAL do relatório de ${fD(d.vs.rv.periodo_inicio).slice(0,5)} a ${fD(d.vs.rv.periodo_fim).slice(0,5)} (${brl(d.vs.rv.total_sistema)})` : `site ${brl(d.vs.site)} × sistema ${brl(d.vs.rv.total_sistema)} (${fD(d.vs.rv.periodo_inicio).slice(0,5)} a ${fD(d.vs.rv.periodo_fim).slice(0,5)}): diferença de ${brl(d.vs.dif)}`, 'TOTAL GERAL do último relatório de vendas da loja × o que está no site'],
+    ...(d.vn? [[st(!d.vn.baixo.length, true), 'Venda dentro do normal', !d.vn.baixo.length ? 'últimos 7 dias dentro do normal para o dia da semana' :
+      d.vn.baixo.map(b=>`${fD(b.dia).slice(0,5)} (${new Date(b.dia+'T12:00:00Z').toLocaleDateString('pt-BR',{weekday:'short',timeZone:'UTC'}).replace('.','')}): ${brl0(b.v)} = ${Math.round(b.pct*100)}% da média (${brl0(b.media)})${b.imp?` · importado ${new Date(b.imp).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).replace(',','')}`:''}`).join(' · ')+' — se o relatório foi tirado cedo, tire de novo e importe (substitui o dia)',
+      'Venda de cada dia × média das 4 semanas anteriores no mesmo dia da semana']] : []),
     [st(d.pq && d.pq.periodo_fim>=isoOf(new Date(Date.now()-15*864e5)), !!d.pq), 'Pesquisa de preço', d.pq? `nº ${d.pq.numero} de ${fD(d.pq.periodo_fim)}${d.pq.periodo_fim<isoOf(new Date(Date.now()-15*864e5))?' · mais de 15 dias, vale fazer outra':''}` : 'nenhuma pesquisa importada', 'Pesquisa de preços contra Mosoli e Tradição (a cada 15 dias)'],
     [st([d.avLy,d.apLy,d.abLy,d.atLy].every(v=>v>=2), [d.avLy,d.apLy,d.abLy,d.atLy].some(v=>v===1||v===2)), 'Base do ano passado', [['vendas',d.avLy,d.av],['perdas',d.apLy,d.ap],['embandeijados',d.abLy,d.ab],['trocas',d.atLy,d.at]].map(([n,v,x])=>`${n} ${v===3?'— (ainda sem o deste mês)':v===2?'✔':v===1?`● (falta ${x?fD(addAnos(x.periodo_inicio,-1))+' a '+fD(addAnos(x.periodo_fim,-1)):''})`:'✗'}`).join(' · '), 'para comparar: mesmo período do ano passado'],
     [st(d.cf && !d.cf.erros.length && (d.cf.periodoV||d.cf.periodoP), d.cf && d.cf.erros.length && d.cf.erros.every(x=>Math.abs(x.dif)<=Math.max(50,x.relatorio*0.005))), 'Conferência site × relatórios', d.cf? (d.cf.recomendar&&d.cf.recomendar.length? `tirar o relatório só do dia ${d.cf.recomendar.map(k=>fD(k).slice(0,5)).join(', ')} e importar` : d.cf.erros.length? d.cf.erros.slice(0,3).map(x=>`${nomeSetor(x.setor)} ${x.tipo} ${x.dif>0?'+':''}${brl0(x.dif)}`).join(' · ')+(d.cf.erros.length>3?` +${d.cf.erros.length-3}`:'') : (d.cf.periodoV||d.cf.periodoP?'tudo bate ✔':'sem relatório no mês')) : '—', 'toque em Conferir para ver setor por setor'],
