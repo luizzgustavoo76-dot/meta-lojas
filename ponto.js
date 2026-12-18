@@ -78,6 +78,7 @@ async function carregarPonto(dia){
     q(S.sb.from('ponto_arquivos').select('*').order('criado_em',{ascending:false}).limit(1)),
     ptTodas(()=>S.sb.from('ponto_batidas').select('id,pis,dia,hora,origem,motivo').gte('dia',ini).lte('dia',dia).order('id')),
     q(S.sb.from('ponto_justificativas').select('*').gte('dia',ini).lte('dia',dia)) ]);
+  let escs=[]; try{ escs=await ptTodas(()=>S.sb.from('ponto_escala').select('pis,dia,status,entrada,alm_ini,alm_fim,saida,posto,setor,nome_escala').gte('dia',ini).lte('dia',dia)); }catch(_){ }
   const A={ nomes:{}, apr:{}, bat:{}, man:{}, rem:{}, just:{}, maxDia:'' };
   for(const x of funcs){ A.nomes[x.pis]=x.nome; A.apr[x.pis]=!!x.aprendiz; }
   const k=(o,p,d)=>((o[p]=o[p]||{})[d]=o[p][d]||{});
@@ -86,6 +87,7 @@ async function carregarPonto(dia){
     ((A.bat[b.pis]=A.bat[b.pis]||{})[b.dia]=A.bat[b.pis][b.dia]||[]).push(b.hora);
     if(b.origem==='manual') k(A.man,b.pis,b.dia)[b.hora]=b; if(b.dia>A.maxDia) A.maxDia=b.dia; }
   for(const j of (js||[])) k(A.just,j.pis,j.dia).j=j;
+  A.esc={}; for(const e of escs) (A.esc[e.pis]=A.esc[e.pis]||{})[e.dia]=e;
   const a=arq?.[0]; if(a){ A.arquivo=a.arquivo; A.empresa=a.empresa; if(a.gerado_dia) A.gerado={dia:a.gerado_dia, min:a.gerado_min}; if(a.ultimo_dia>A.maxDia) A.maxDia=a.ultimo_dia; }
   return A;
 }
@@ -148,6 +150,10 @@ function conferirDia(A, dia, NOW, passado){
     const trab=pares.reduce((a,[x,y])=>a+y-x,0), intervalos=[]; for(let i=1;i+1<v.length;i+=2) intervalos.push(v[i+1]-v[i]);
     const aberto=v.length%2===1;
     const P={pis,n,apr,v,trab,J,intervalos, man:Object.keys(A.man?.[pis]?.[dia]||{}).length, just:A.just?.[pis]?.[dia]?.j||null};
+    // escala da semana: bateu ponto na folga / entrou depois do horário da escala
+    const esc=A.esc?.[pis]?.[dia]; P.esc=esc||null;
+    if(esc && ['folga','ferias','feriado_fechado'].includes(esc.status)) add('TRABALHOU NA FOLGA',n,`pela escala era ${ESC_ST[esc.status]||esc.status}, mas bateu ponto às ${ptHm(v[0])}`,{tipo:'clt'});
+    else if(esc && esc.entrada!=null && v[0]>esc.entrada+PT.tol) add('ATRASO NA ENTRADA',n,`entrou ${ptHm(v[0])} — pela escala era ${ptHm(esc.entrada)} (${ptH(v[0]-esc.entrada)} de atraso)`,{tipo:'perda'});
     // almoço
     if(intervalos.length && !apr){ const alm=Math.max(...intervalos); P.alm=alm;
       if(alm>PT.almMax) add('ALMOÇO > 2h',n,`almoço de ${ptH(alm)} (${alm-PT.almMax} min a mais)`,{tipo:'alm',leve:alm-PT.almMax<=2});
@@ -230,17 +236,32 @@ function conferirDia(A, dia, NOW, passado){
     pessoas.push(P);
   }
   // quem trabalhou nos últimos 7 dias e não bateu neste dia
-  const faltou=[]; if(dia<=A.maxDia || dia===ptAgoraBR().dia) for(const pis in A.bat){ if(A.bat[pis][dia]?.length) continue;
-    let ult=null; for(let k=1;k<=7;k++){ const d=ptAddDia(dia,-k); if(A.bat[pis][d]?.length){ ult=d; break; } }
-    if(ult) faltou.push({pis, n:ptNome(A.nomes[pis]), ult, apr:(A.apr&&A.apr[pis])||ptAprendiz(A.nomes[pis]), just:A.just?.[pis]?.[dia]?.j||null}); }
-  faltou.sort((a,b)=>b.ult.localeCompare(a.ult)||a.n.localeCompare(b.n));
-  return { dia, dom, FECH, NOW, ultima, CORTE, pessoas, al, extras, faltou };
+  // com a escala: folga não aparece como falta; dia de trabalho sem batida = FALTA (ou NÃO CHEGOU, hoje)
+  const faltou=[], folgaEsc=[]; const temEsc=Object.values(A.esc||{}).some(x=>x[dia]);
+  if(dia<=A.maxDia || dia===ptAgoraBR().dia){
+    const cand=new Set([...Object.keys(A.bat), ...Object.keys(A.esc||{}).filter(p=>A.esc[p][dia])]);
+    for(const pis of cand){ if(A.bat[pis]?.[dia]?.length) continue;
+      const e=A.esc?.[pis]?.[dia], n=ptNome(A.nomes[pis]||e?.nome_escala||pis), just=A.just?.[pis]?.[dia]?.j||null, apr=(A.apr&&A.apr[pis])||ptAprendiz(A.nomes[pis]);
+      let ult=null; for(let k=1;k<=7;k++){ const d=ptAddDia(dia,-k); if(A.bat[pis]?.[d]?.length){ ult=d; break; } }
+      if(e){
+        if(['folga','ferias','feriado_fechado'].includes(e.status)){ folgaEsc.push({pis,n,st:e.status}); continue; }
+        const lim=(e.entrada??0)+30; let aguarda=false;
+        if(!just){
+          if(passado) add('FALTA',n,`pela escala trabalhava (${ptHm(e.entrada)}–${ptHm(e.saida)}) e não bateu ponto`,{tipo:'falta'});
+          else if(Math.min(NOW,CORTE)>=lim) add('NÃO CHEGOU',n,`entrada pela escala ${ptHm(e.entrada)} — até ${ptHm(CORTE)} (último arquivo do relógio) não bateu ponto`,{tipo:'falta'});
+          else aguarda=true; }
+        faltou.push({pis,n,ult,apr,just,esc:e,falta:!just&&!aguarda,aguarda});
+      } else if(ult) faltou.push({pis,n,ult,apr,just});
+    }
+  }
+  faltou.sort((a,b)=>(b.falta?1:0)-(a.falta?1:0) || String(b.ult||'').localeCompare(String(a.ult||'')) || a.n.localeCompare(b.n));
+  return { dia, dom, FECH, NOW, ultima, CORTE, pessoas, al, extras, faltou, folgaEsc, temEsc };
 }
 
-const PT_ORDEM = ['MAIS DE 6h SEM PAUSA','APRENDIZ PASSOU DE 4h','MAIS DE 2h EXTRAS','ATRASO NA VOLTA DO ALMOÇO','PASSOU DA SAÍDA','APRENDIZ PERTO DE 4h',
+const PT_ORDEM = ['FALTA','NÃO CHEGOU','MAIS DE 6h SEM PAUSA','APRENDIZ PASSOU DE 4h','MAIS DE 2h EXTRAS','ATRASO NA VOLTA DO ALMOÇO','PASSOU DA SAÍDA','APRENDIZ PERTO DE 4h',
   'PERTO DE 6h SEM PAUSA','PAUSA DE 15 MIN','RISCO DE +2h EXTRAS','PERTO DE 2h DE ALMOÇO'];
-const PT_COR = { 'MAIS DE 6h SEM PAUSA':'bad','APRENDIZ PASSOU DE 4h':'bad','MAIS DE 2h EXTRAS':'bad','ATRASO NA VOLTA DO ALMOÇO':'bad','PASSOU DA SAÍDA':'warn','APRENDIZ PERTO DE 4h':'warn','PERTO DE 6h SEM PAUSA':'warn','PAUSA DE 15 MIN':'warn','RISCO DE +2h EXTRAS':'warn','PERTO DE 2h DE ALMOÇO':'warn' };
-const PT_ROT = { 'MAIS DE 6h SEM PAUSA':'Mais de 6h sem pausa','APRENDIZ PASSOU DE 4h':'Aprendiz passou de 4h','MAIS DE 2h EXTRAS':'Mais de 2h extras','ATRASO NA VOLTA DO ALMOÇO':'Atrasou a volta do almoço','PASSOU DA SAÍDA':'Passou da saída','APRENDIZ PERTO DE 4h':'Aprendiz perto de 4h','PERTO DE 6h SEM PAUSA':'Perto de 6h sem pausa','PAUSA DE 15 MIN':'Pausa de 15 min','RISCO DE +2h EXTRAS':'Risco de +2h extras','PERTO DE 2h DE ALMOÇO':'Perto de 2h de almoço',
+const PT_COR = { 'FALTA':'bad','NÃO CHEGOU':'bad','MAIS DE 6h SEM PAUSA':'bad','APRENDIZ PASSOU DE 4h':'bad','MAIS DE 2h EXTRAS':'bad','ATRASO NA VOLTA DO ALMOÇO':'bad','PASSOU DA SAÍDA':'warn','APRENDIZ PERTO DE 4h':'warn','PERTO DE 6h SEM PAUSA':'warn','PAUSA DE 15 MIN':'warn','RISCO DE +2h EXTRAS':'warn','PERTO DE 2h DE ALMOÇO':'warn' };
+const PT_ROT = { 'FALTA':'Falta (pela escala)','NÃO CHEGOU':'Não chegou','TRABALHOU NA FOLGA':'Bateu ponto na folga','ATRASO NA ENTRADA':'Atraso na entrada','MAIS DE 6h SEM PAUSA':'Mais de 6h sem pausa','APRENDIZ PASSOU DE 4h':'Aprendiz passou de 4h','MAIS DE 2h EXTRAS':'Mais de 2h extras','ATRASO NA VOLTA DO ALMOÇO':'Atrasou a volta do almoço','PASSOU DA SAÍDA':'Passou da saída','APRENDIZ PERTO DE 4h':'Aprendiz perto de 4h','PERTO DE 6h SEM PAUSA':'Perto de 6h sem pausa','PAUSA DE 15 MIN':'Pausa de 15 min','RISCO DE +2h EXTRAS':'Risco de +2h extras','PERTO DE 2h DE ALMOÇO':'Perto de 2h de almoço',
   'ALMOÇO > 2h':'Almoço acima de 2h','ALMOÇO < 1h50':'Almoço abaixo de 1h50','PAUSA EXTRA':'Pausa a mais','INTERJORNADA < 11h':'Interjornada menor que 11h','7+ DIAS SEGUIDOS SEM FOLGA':'7 ou mais dias sem folga','5x2: 6º DIA SEGUIDO':'5x2: 6º dia seguido','5x2: SEM 2 FOLGAS NA SEMANA':'5x2: sem as 2 folgas na semana',
   'PERDA: NÃO VOLTOU / BATIDA FALTANDO':'Não voltou / batida faltando','PERDA: SAIU ANTES / HORAS A MENOS':'Saiu antes / horas a menos','SEM INTERVALO':'Sem intervalo' };
 
@@ -255,7 +276,7 @@ async function renderPonto(app){
       try{ S._ptCache={dia:S.ptDia, A:await carregarPonto(S.ptDia)}; }catch(e){ app.innerHTML=`<div class="note err">Erro ao carregar o ponto: ${esc(e.message||e)}</div>`; return; } }
     A=S._ptCache.A; }
   if(S.view!=='ponto') return;
-  const topo=`<div class="row" style="align-items:flex-end;margin-bottom:12px;gap:8px;flex-wrap:wrap"><div><h1>🕒 Conferência de ponto</h1><p class="sub" style="margin:0">Abra o arquivo AFD do relógio: o site confere todo mundo e diz quem sai a que horas, quem passou, almoço, extras e regras da CLT.</p></div><div class="sp"></div><button class="btn p" id="ptAbrir">📥 Abrir arquivo do ponto (AFD)</button><input type="file" id="ptArq" accept=".txt" class="hide"></div>`;
+  const topo=`<div class="row" style="align-items:flex-end;margin-bottom:12px;gap:8px;flex-wrap:wrap"><div><h1>🕒 Conferência de ponto</h1><p class="sub" style="margin:0">Abra o arquivo AFD do relógio: o site confere todo mundo e diz quem sai a que horas, quem passou, almoço, extras e regras da CLT.</p></div><div class="sp"></div><button class="btn p" id="ptAbrir">📥 Abrir arquivo do ponto (AFD)</button><input type="file" id="ptArq" accept=".txt" class="hide"><button class="btn" id="ptEsc">📅 Lançar escala (PDF)</button><input type="file" id="ptEscArq" accept=".pdf,application/pdf" class="hide"></div>`;
   if(!A){
     app.innerHTML=topo+`<div class="card empty"><h2>Nenhum arquivo aberto ainda</h2><p>No Gerenciador Inner Rep, gere o <b>AFD</b> (arquivo <code>AFD…txt</code>, fica em Downloads) e abra aqui.<br>As batidas ficam salvas no site (só o gerente vê) e cada arquivo novo completa os dias.</p></div>`;
     ligarPonto(); return;
@@ -292,6 +313,7 @@ async function renderPonto(app){
     return `<span class="pp-v good">no horário</span>`; };
   const ordem=[...P.filter(p=>p.st==='aberto'), ...naLoja.sort((a,b)=>a.prev-b.prev), ...inter.sort((a,b)=>a.prev-b.prev), ...sairam.sort((a,b)=>a.saida-b.saida)];
   const JT={folga:'folga',atestado:'atestado',ferias:'férias',dispensa:'dispensa',falta:'falta',outro:'justificado'};
+  const itF=f=>`<div class="pp-i"><div class="pp-p"><b>${esc(f.n)}</b>${f.apr?' <span class="pp-promo">aprendiz</span>':''}${f.just?` <span class="pp-promo">${JT[f.just.tipo]||f.just.tipo}</span>`:''}${f.falta?' <span class="pp-v bad">falta</span>':''}${f.esc?`<div class="small muted">escala: ${f.esc.entrada!=null?ptHm(f.esc.entrada):''}–${f.esc.saida!=null?ptHm(f.esc.saida):''}${f.esc.setor?' · '+esc(f.esc.setor):''}${f.aguarda?' · ainda não deu o horário':''}</div>`:''}</div><div class="pp-n">${f.ult?`<span class="small muted">último dia: ${fD(f.ult)}</span>`:''}${btCor(f.pis)}</div></div>`;
   const btCor=pis=>`<button class="btn" data-ptcor="${esc(pis)}" title="Corrigir o ponto" style="padding:3px 8px;font-size:12.5px;margin-top:4px">✏️ corrigir</button>`;
   const itP=p=>`<div class="pp-i"><div class="pp-p"><b>${esc(p.n)}</b>${p.apr?' <span class="pp-promo">aprendiz 4h</span>':''}${p.man?' <span class="pp-promo">corrigido</span>':''}${p.just?` <span class="pp-promo">${JT[p.just.tipo]||p.just.tipo}</span>`:''}<div class="small muted">batidas: ${p.v.map(ptHm).join(' · ')}</div><div class="small">${esc(p.txt)}</div>${situ(p)}</div>
       <div class="pp-n">${p.st==='aberto'?`<b style="color:var(--bad)">—</b><span class="small muted">sem saída</span>`:p.st==='saiu'?`<b>${ptHm(p.saida)}</b><span class="small muted">saiu</span>`:`<b style="font-size:18px">${ptHm(p.prev)}</b><span class="small muted">${p.st==='intervalo'?'sai (se voltar no limite)':'deve sair'}</span>${p.st==="trab"&&!p.apr&&p.saldoFech>0&&p.prev<R.FECH&&p.prev>=R.FECH-90?`<span class="small muted">se ficar até ${ptHm(R.FECH)}: +${ptH(p.saldoFech)}</span>`:''}`}${btCor(p.pis)}</div></div>`;
@@ -337,7 +359,7 @@ async function renderPonto(app){
     </div>
     <div class="grid two pp-2" style="gap:12px;margin-top:12px">
       <div class="card"><h2>🌙 Turno da noite</h2><p class="small muted" style="margin-top:-4px">Quem sai perto do fechamento (${ptHm(R.FECH)}).</p><div class="pp-l">${noite.map(itN).join('')||'<div class="small muted" style="padding:6px 0">ninguém no fechamento</div>'}</div></div>
-      <div class="card"><h2>❔ Não bateram ponto ${hoje?'hoje':'neste dia'}</h2><p class="small muted" style="margin-top:-4px">Trabalharam nos últimos 7 dias. Folga ou falta?</p>${mais(R.faltou,10,f=>`<div class="pp-i"><div class="pp-p"><b>${esc(f.n)}</b>${f.apr?' <span class="pp-promo">aprendiz</span>':''}${f.just?` <span class="pp-promo">${JT[f.just.tipo]||f.just.tipo}</span>`:''}</div><div class="pp-n"><span class="small muted">último dia: ${fD(f.ult)}</span>${btCor(f.pis)}</div></div>`,'ptFl')||''}${R.faltou.length?'':'<div class="small muted" style="padding:6px 0">todo mundo bateu ✔</div>'}</div>
+      <div class="card"><h2>❔ Não bateram ponto ${hoje?'hoje':'neste dia'}</h2><p class="small muted" style="margin-top:-4px">${R.temEsc?'Pela escala da semana: <b>falta</b> = era dia de trabalho e não bateu.':'Trabalharam nos últimos 7 dias. Folga ou falta? <b>Lance a escala da semana (PDF)</b> para o site separar folga de falta.'}</p>${mais(R.faltou,10,itF,'ptFl')||''}${R.faltou.length?'':'<div class="small muted" style="padding:6px 0">todo mundo bateu ✔</div>'}${R.folgaEsc.length?`<details style="margin-top:8px"><summary class="small muted">De folga pela escala: ${R.folgaEsc.length}</summary><div class="small" style="margin-top:4px">${R.folgaEsc.map(f=>`${esc(f.n)} <span class="muted">(${esc(ESC_ST[f.st]||f.st)})</span>`).join(' · ')}</div></details>`:''}</div>
     </div>
     <p class="small muted" style="margin-top:12px">Último arquivo: ${esc(A.arquivo||'')} · as batidas ficam salvas no site (só o gerente vê). ✏️ corrige batida que faltou ou está errada e justifica o dia.</p>`;
   ligarPonto();
@@ -356,9 +378,10 @@ async function renderPonto(app){
   setTimeout(aplicaBusca,0);
   const ligarCor=()=>app.querySelectorAll('[data-ptcor]').forEach(b=>b.onclick=()=>corrigirPonto(b.dataset.ptcor, S.ptDia, A, ()=>renderPonto(app))); ligarCor();
   app.querySelectorAll('[data-ptmais]').forEach(b=>b.onclick=()=>{ const id=b.dataset.ptmais, arr= id==='ptLs'? dados.ordem : dados.R.faltou;
-    $('#'+id).innerHTML = id==='ptLs'? arr.map(itP).join('') : arr.map(f=>`<div class="pp-i"><div class="pp-p"><b>${esc(f.n)}</b>${f.apr?' <span class="pp-promo">aprendiz</span>':''}${f.just?` <span class="pp-promo">${JT[f.just.tipo]||f.just.tipo}</span>`:''}</div><div class="pp-n"><span class="small muted">último dia: ${fD(f.ult)}</span>${btCor(f.pis)}</div></div>`).join(''); b.remove(); ligarCor(); });
+    $('#'+id).innerHTML = id==='ptLs'? arr.map(itP).join('') : arr.map(itF).join(''); b.remove(); ligarCor(); });
 }
 function ligarPonto(){
   const b=$('#ptAbrir'), i=$('#ptArq'); if(!b||!i) return;
   b.onclick=()=>i.click(); i.onchange=()=>{ const f=i.files[0]; i.value=''; if(f) abrirArquivoPonto(f); };
+  const be=$('#ptEsc'), ie=$('#ptEscArq'); if(be&&ie){ be.onclick=()=>ie.click(); ie.onchange=()=>{ const f=ie.files[0]; ie.value=''; if(f) abrirEscalaPDF(f); }; }
 }
