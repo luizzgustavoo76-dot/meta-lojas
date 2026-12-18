@@ -141,6 +141,11 @@ async function cardChecklist(app){
   try{
     const [lv, av, ap, ab, aa, at] = await Promise.all([ q(S.sb.from('lancamentos').select('data').not('venda','is',null).order('data',{ascending:false}).limit(1)), ult('analise_vendas',b=>b.gte('periodo_fim',ontem.slice(0,8)+'01')), ult('analise_perdas',b=>b.gte('periodo_fim',ontem.slice(0,8)+'01')), ult('analise_bandeja',b=>b.gte('periodo_fim',ontem.slice(0,8)+'01')), ult('analise_acertos',b=>b.gte('periodo_fim',ontem.slice(0,8)+'01')), ult('analise_trocas',b=>b.gte('periodo_fim',ontem.slice(0,8)+'01')) ]);
     d={ lv:lv[0]?.data||null, av, ap, ab, aa, at };
+    /* ponto de ontem: o arquivo do relógio chegou até ontem? tem falta (pela escala) ou batida faltando sem justificar? */
+    try{ if(S.gerente && typeof carregarPonto==='function'){ const arq=(await q(S.sb.from('ponto_arquivos').select('ultimo_dia').order('criado_em',{ascending:false}).limit(1)))[0]||null;
+      let fal=[], bf=[]; if(arq && arq.ultimo_dia>=ontem){ const A=await carregarPonto(ontem); const R=conferirDia(A,ontem,1440,true);
+        fal=R.al.filter(a=>a.k==='FALTA').map(a=>a.n); bf=R.al.filter(a=>a.k==='PERDA: NÃO VOLTOU / BATIDA FALTANDO').map(a=>a.n); }
+      d.pt={arq, fal, bf}; } }catch(_){ }
     try{ d.bal=await q(S.sb.from('balancos').select('setor_id,data,periodo_inicio,analise').gte('data',isoOf(new Date(Date.now()-35*864e5))).order('data',{ascending:false}).limit(60)); }catch(_){ d.bal=[]; }
     [d.avLy, d.apLy, d.abLy, d.atLy] = await Promise.all([ temLy('analise_vendas',av), temLy('analise_perdas',ap), temLy('analise_bandeja',ab), temLy('analise_trocas',at) ]);
     // venda conferida com o TOTAL GERAL do relatório do sistema (último relatório da loja)
@@ -162,6 +167,11 @@ async function cardChecklist(app){
     [st(d.pq && d.pq.periodo_fim>=isoOf(new Date(Date.now()-15*864e5)), !!d.pq), 'Pesquisa de preço', d.pq? `nº ${d.pq.numero} de ${fD(d.pq.periodo_fim)}${d.pq.periodo_fim<isoOf(new Date(Date.now()-15*864e5))?' · mais de 15 dias, vale fazer outra':''}` : 'nenhuma pesquisa importada', 'Pesquisa de preços contra Mosoli e Tradição (a cada 15 dias)'],
     [st([d.avLy,d.apLy,d.abLy,d.atLy].every(v=>v>=2), [d.avLy,d.apLy,d.abLy,d.atLy].some(v=>v===1||v===2)), 'Base do ano passado', [['vendas',d.avLy,d.av],['perdas',d.apLy,d.ap],['embandeijados',d.abLy,d.ab],['trocas',d.atLy,d.at]].map(([n,v,x])=>`${n} ${v===3?'— (ainda sem o deste mês)':v===2?'✔':v===1?`● (falta ${x?fD(addAnos(x.periodo_inicio,-1))+' a '+fD(addAnos(x.periodo_fim,-1)):''})`:'✗'}`).join(' · '), 'para comparar: mesmo período do ano passado'],
     [st(d.cf && !d.cf.erros.length && (d.cf.periodoV||d.cf.periodoP), d.cf && d.cf.erros.length && d.cf.erros.every(x=>Math.abs(x.dif)<=Math.max(50,x.relatorio*0.005))), 'Conferência site × relatórios', d.cf? (d.cf.recomendar&&d.cf.recomendar.length? `tirar o relatório só do dia ${d.cf.recomendar.map(k=>fD(k).slice(0,5)).join(', ')} e importar` : d.cf.erros.length? d.cf.erros.slice(0,3).map(x=>`${nomeSetor(x.setor)} ${x.tipo} ${x.dif>0?'+':''}${brl0(x.dif)}`).join(' · ')+(d.cf.erros.length>3?` +${d.cf.erros.length-3}`:'') : (d.cf.periodoV||d.cf.periodoP?'tudo bate ✔':'sem relatório no mês')) : '—', 'toque em Conferir para ver setor por setor'],
+    ...(d.pt? [[st(d.pt.arq && d.pt.arq.ultimo_dia>=ontem && !d.pt.fal.length && !d.pt.bf.length, d.pt.arq && d.pt.arq.ultimo_dia>=ontem), 'Ponto de ontem conferido',
+      !d.pt.arq ? 'nenhum arquivo do relógio aberto' : d.pt.arq.ultimo_dia<ontem ? `último arquivo do relógio até ${fD(d.pt.arq.ultimo_dia)} · falta abrir o AFD de ${fD(ontem).slice(0,5)}` :
+      (!d.pt.fal.length && !d.pt.bf.length) ? `${fD(ontem).slice(0,5)}: sem falta e sem batida faltando` :
+      `${fD(ontem).slice(0,5)}: ${[d.pt.fal.length?`${d.pt.fal.length} falta(s) (${d.pt.fal.join(', ')})`:'', d.pt.bf.length?`${d.pt.bf.length} batida(s) faltando (${d.pt.bf.join(', ')})`:''].filter(Boolean).join(' · ')} — justifique ou corrija na aba Ponto`,
+      'Arquivo AFD do relógio + escala lançada']] : []),
     [st(d.ap?.periodo_fim>=ontem, !!d.ap), 'Perdas', ate(d.ap)+falta(d.ap), 'Relatório de perdas da filial (por segmento)'],
     (()=>{ const ult={}; for(const x of (d.bal||[])) if(!ult[x.setor_id]) ult[x.setor_id]=x; const ls=Object.values(ult);
       const semAn=ls.filter(x=>!x.analise).map(x=>nomeSetor(x.setor_id));
