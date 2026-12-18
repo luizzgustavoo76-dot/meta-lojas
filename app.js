@@ -302,6 +302,7 @@ function faixaMetaMes(c){
         ${it('Realizado no mês', brl0(real), `até dia ${c.dia} · ${pct(p)} da meta`)}
         ${batida ? it('Meta batida', '+'+brl0(real-meta), 'acima da meta do mês', 'var(--good)') : it('Falta para a meta', brl0(falta), `${pct(1-p)} da meta`, 'var(--bad)')}
         ${batida||!dr ? '' : it('Precisa vender/dia', brl0(nec), `nos ${dr} dia(s) que faltam${fator?` · ${pct(fator)} da meta desses dias`:''}`)}
+        ${!dr || x.pAte==null ? '' : (()=>{ const proj=meta*x.pAte, dif=proj-meta; return it('Projeção do fechamento', brl0(proj), `${pct(x.pAte)} da meta no ritmo de até agora · ${dif>=0?'+':''}${brl0(dif)}`, dif>=0?'var(--good)':'var(--bad)'); })()}
       </div><div class="bar" style="margin-top:8px" title="quanto da meta do mês já foi vendido"><i style="width:${Math.min(100,p*100)}%;background:${({good:'var(--good)',warn:'#e0a100',bad:'var(--bad)',none:'#999'})[status(x.pAte)]}"></i></div>${c.sid?'':porSetorMeta(r)}</div>`;
   }catch(_){ return ''; }
 }
@@ -315,14 +316,15 @@ function porSetorMeta(r){
   const cor=x=>({good:'var(--good)',warn:'#e0a100',bad:'var(--bad)',none:'#999'})[status(x.pAte)];
   const tot={meta:ls.reduce((a,z)=>a+z.meta,0), real:ls.reduce((a,z)=>a+z.x.real,0), falta:ls.reduce((a,z)=>a+z.falta,0)};
   return `<details class="pm-set" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">📋 Ver por setor <span class="small muted" style="font-weight:400">— quanto falta em cada um</span></summary>
-    <div class="tw" style="margin-top:8px;max-height:none"><table class="ord pm-tab"><thead><tr><th>Setor</th><th class="n m-hide">Meta do mês</th><th class="n m-hide">Realizado</th><th class="n">%</th><th class="n">Falta</th><th class="n">Precisa/dia</th><th class="n m-hide">Ritmo até a data</th></tr></thead><tbody>
+    <div class="tw" style="margin-top:8px;max-height:none"><table class="ord pm-tab"><thead><tr><th>Setor</th><th class="n m-hide">Meta do mês</th><th class="n m-hide">Realizado</th><th class="n">%</th><th class="n">Falta</th><th class="n">Precisa/dia</th><th class="n m-hide">Ritmo até a data</th><th class="n m-hide">Projeção do mês</th></tr></thead><tbody>
     ${ls.map(z=>`<tr><td><a href="#setor" data-pmset="${z.x.id}" style="color:inherit"><b>${esc(z.x.nome||nomeSetor(z.x.id))}</b></a><div class="small muted m-only">${brl0(z.x.real)} de ${brl0(z.meta)}</div><div class="bar" style="margin-top:4px;max-width:160px"><i style="width:${Math.min(100,z.p*100)}%;background:${cor(z.x)}"></i></div></td>
       <td class="n m-hide" data-v="${z.meta}">${brl0(z.meta)}</td><td class="n m-hide" data-v="${z.x.real}">${brl0(z.x.real)}</td><td class="n" data-v="${z.p}">${pct(z.p)}</td>
       <td class="n" data-v="${z.x.real>=z.meta?-(z.x.real-z.meta):z.falta}">${z.x.real>=z.meta?`<b style="color:var(--good)">batida +${brl0(z.x.real-z.meta)}</b>`:`<b style="color:var(--bad)">${brl0(z.falta)}</b>`}</td>
       <td class="n" data-v="${z.nec}">${z.falta&&dr?`${brl0(z.nec)}${z.fator?`<div class="small muted">${pct(z.fator)} da meta diária</div>`:''}`:'—'}</td>
-      <td class="n m-hide" data-v="${z.x.pAte??''}"><b style="color:${cor(z.x)}">${z.x.pAte!=null?pct(z.x.pAte):'—'}</b></td></tr>`).join('')}
-    </tbody><tfoot><tr><td><b>Total dos setores</b><div class="small muted m-only">${brl0(tot.real)} de ${brl0(tot.meta)}</div></td><td class="n m-hide"><b>${brl0(tot.meta)}</b></td><td class="n m-hide"><b>${brl0(tot.real)}</b></td><td class="n"><b>${tot.meta?pct(tot.real/tot.meta):'—'}</b></td><td class="n"><b>${brl0(tot.falta)}</b></td><td class="n"><b>${dr?brl0(tot.falta/dr):'—'}</b></td><td class="m-hide"></td></tr></tfoot></table></div>
-    <p class="small muted" style="margin:6px 0 0">Clique no título da coluna para ordenar. "Ritmo até a data" = venda até hoje ÷ meta até hoje (verde está no ritmo). O total dos setores pode ser um pouco diferente da loja quando algum dia foi lançado só no total.</p></details>`;
+      <td class="n m-hide" data-v="${z.x.pAte??''}"><b style="color:${cor(z.x)}">${z.x.pAte!=null?pct(z.x.pAte):'—'}</b></td>
+      <td class="n m-hide" data-v="${z.x.pAte!=null?z.meta*z.x.pAte:''}">${z.x.pAte!=null&&dr?`${brl0(z.meta*z.x.pAte)}<div class="small" style="color:${z.x.pAte>=1?'var(--good)':'var(--bad)'}">${z.x.pAte>=1?'+':''}${brl0(z.meta*z.x.pAte-z.meta)}</div>`:'—'}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td><b>Total dos setores</b><div class="small muted m-only">${brl0(tot.real)} de ${brl0(tot.meta)}</div></td><td class="n m-hide"><b>${brl0(tot.meta)}</b></td><td class="n m-hide"><b>${brl0(tot.real)}</b></td><td class="n"><b>${tot.meta?pct(tot.real/tot.meta):'—'}</b></td><td class="n"><b>${brl0(tot.falta)}</b></td><td class="n"><b>${dr?brl0(tot.falta/dr):'—'}</b></td><td class="m-hide"></td><td class="m-hide"></td></tr></tfoot></table></div>
+    <p class="small muted" style="margin:6px 0 0">Clique no título da coluna para ordenar. "Ritmo até a data" = venda até hoje ÷ meta até hoje (verde está no ritmo). "Projeção" = meta do mês × ritmo até a data (se continuar no mesmo ritmo). O total dos setores pode ser um pouco diferente da loja quando algum dia foi lançado só no total.</p></details>`;
 }
 function cardComparativos(c, titulo){
   if(!c || (!c.pm && !c.pa)) return '';
