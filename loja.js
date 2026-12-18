@@ -28,10 +28,11 @@ document.addEventListener('click',ev=>{ const th=ev.target.closest('table.ord th
   const col=[...th.parentNode.children].indexOf(th); const dir = th.dataset.ord==='desc' ? 'asc' : 'desc';
   tab.querySelectorAll('thead th').forEach(x=>{ delete x.dataset.ord; x.querySelector('.ord-i')?.remove(); });
   th.dataset.ord=dir; th.insertAdjacentHTML('beforeend',`<span class="ord-i"> ${dir==='desc'?'▼':'▲'}</span>`);
-  const rows=[...tb.rows]; const val=r=>{ const c=r.cells[col]; if(!c) return null; if(c.dataset.v!=null) return c.dataset.v===''?null:+c.dataset.v; const n=numCel(c.innerText.split('\n')[0]); return n; };
+  /* linhas de detalhe (class ord-filho) andam junto da linha de cima */ const filhos=new Map(); let pai=null; for(const r of tb.rows){ if(r.classList.contains('ord-filho')){ if(pai) filhos.get(pai).push(r); } else { pai=r; filhos.set(r,[]); } }
+  const rows=[...filhos.keys()]; const val=r=>{ const c=r.cells[col]; if(!c) return null; if(c.dataset.v!=null) return c.dataset.v===''?null:+c.dataset.v; const n=numCel(c.innerText.split('\n')[0]); return n; };
   const nums=th.hasAttribute('data-num') || rows.filter(r=>val(r)!=null).length>=rows.length/2;
   rows.sort((a,b)=>{ if(nums){ const x=val(a), y=val(b); if(x==null||y==null) return (x==null)-(y==null); /* sem número sempre no fim */ return dir==='desc'? y-x : x-y; } const x=(a.cells[col]?.innerText||''), y=(b.cells[col]?.innerText||''); return dir==='desc'? y.localeCompare(x,'pt-BR') : x.localeCompare(y,'pt-BR'); });
-  rows.forEach(r=>tb.appendChild(r)); });
+  rows.forEach(r=>{ tb.appendChild(r); filhos.get(r).forEach(f=>tb.appendChild(f)); }); });
 
 /* ---------- importação: nada fica sem setor ---------- */
 // linhas sem setor sobem para o topo da lista
