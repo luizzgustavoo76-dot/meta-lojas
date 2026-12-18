@@ -146,6 +146,12 @@ th.ord{cursor:pointer;user-select:none}th.ord[data-dir=asc]::after{content:" ▲
 .abrirCampos{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
 .abrirCampos .larga,.abrirCampos .btn{grid-column:1/-1}.abrirCampos .btn{min-height:58px;font-size:19px}
 @media(min-width:900px){.abrirCampos{grid-template-columns:minmax(120px,.8fr) minmax(160px,.9fr) minmax(0,1.3fr) minmax(0,1.3fr) auto}.abrirCampos .larga,.abrirCampos .btn{grid-column:auto}.abrirCampos .btn{min-height:48px;font-size:17px;padding-inline:22px}}
+.dl{font-weight:700;color:var(--ink);white-space:nowrap;font-size:.92em}.dl.novo{font-weight:600;color:var(--mut)}
+.resumo .cmp{display:block;font-size:13px}
+.contLote.sv{border:1px solid var(--warn);color:var(--warn)}.contLote.sv>span:first-child{font-weight:800}
+.svLote{border-top:1px solid var(--line);padding-top:10px}.svLote h3{margin:0 0 6px;font-size:16px}.svLote h3 a{color:inherit}
+.vIn:disabled{border-color:var(--ok);opacity:.7}
+#offBar{position:sticky;top:0;z-index:11;background:var(--warn);color:#fff;font-weight:650;padding:8px 14px;text-align:center;font-size:14px}
 .contLote{display:flex;gap:10px;align-items:center;margin-bottom:16px;padding:10px 14px;border:1px dashed var(--line);border-radius:12px;color:inherit;text-decoration:none;font-size:15px}.contLote>span:nth-child(2){flex:1}.contLote:hover{background:var(--card)}
 .homeGrid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:900px){.homeGrid{grid-template-columns:minmax(0,1fr) minmax(0,400px)}}
@@ -207,12 +213,12 @@ th.ord{cursor:pointer;user-select:none}th.ord[data-dir=asc]::after{content:" ▲
   <div class="qSheet" id="qSheet"></div></div>
 <script src="../vendor/supabase.js?v=202612082200"></script>
 <script src="../config.js?v=202612082200"></script>
-<script src="sbdb.js?v=202612082200"></script>
+<script src="sbdb.js?v=202612182230"></script>
 <script src="scan.js?v=202612082200"></script>
 <script src="zxing-reader.js?v=202612082200"></script>
 <script src="jspdf.umd.min.js?v=202612082200"></script>
 <script src="jspdf.plugin.autotable.min.js?v=202612082200"></script>
 <script src="xlsx.mini.min.js?v=202612082200"></script>
-<script src="app.js?v=202612152200"></script>
+<script src="app.js?v=202612182230"></script>
 </body>
 </html>

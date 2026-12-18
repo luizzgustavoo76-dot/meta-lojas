@@ -42,29 +42,101 @@
   const ehObj = v => v && typeof v === 'object' && !Array.isArray(v);
   function mescla(a, b) { const r = ehObj(a) ? {...a} : {}; for (const k in b) r[k] = ehObj(b[k]) && ehObj(r[k]) ? mescla(r[k], b[k]) : b[k]; return r; }
   const vistos = {}, pendentes = {}; // por caminho: quem está olhando o documento e alterações ainda não confirmadas
+  const aplica = (d, x) => x.set ? x.p : d !== undefined ? mescla(d, x.p) : d;
   function aplicaPend(chave, dados, desde) {
     const ps = pendentes[chave] || []; let d = dados;
-    ps.forEach(x => { if (d !== undefined && (!x.feito || x.feitoEm > desde)) d = mescla(d, x.p); });
+    ps.forEach(x => { if (!x.feito || x.feitoEm > desde) d = aplica(d, x); });
     pendentes[chave] = ps.filter(x => !x.feito || x.feitoEm > desde);
     return d;
   }
+  // listas (tela inicial): também mostram o que ainda está guardado no aparelho
+  const ultimos = {}; // último conteúdo visto de cada documento nas listas (para abrir um lote sem internet)
+  const comFila = (col, row) => { const ps = (pendentes[col + '/' + row.id] || []).filter(x => x.fila); if (!ps.length) return row; let d = row.dados; ps.forEach(x => d = aplica(d, x)); return {...row, dados: d}; };
+
+  /* sem internet: as alterações ficam guardadas no aparelho e são enviadas sozinhas quando a internet volta */
+  const FILA = 'notas-fila-offline';
+  const ehRede = e => !navigator.onLine || /fetch|network|load failed|timed? ?out|abort|socket|ERR_/i.test(String((e && (e.message || e.details)) || e || ''));
+  // sinal fraco: se o banco não responde em 15 s, guarda no aparelho (mandar de novo a mesma alteração não duplica nada)
+  const comPrazo = pr => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000))]);
+  let fila = []; try { fila = JSON.parse(localStorage.getItem(FILA) || '[]'); } catch (e) { fila = []; }
+  const guardaFila = () => { try { localStorage.setItem(FILA, JSON.stringify(fila.map(({x, ...i}) => i))); } catch (e) {} mostraFila(); };
+  // o que ficou guardado de outra vez continua aparecendo na tela até ser enviado
+  fila.forEach(i => { i.x = {p: i.patch, set: i.op === 'set', feito: false, ok: true, fila: true}; (pendentes[i.col + '/' + i.id] = pendentes[i.col + '/' + i.id] || []).push(i.x); });
+  function enfileira(op, col, id, patch, x) {
+    x.fila = true; const i = {op, col, id, patch, uid: eu && eu.id, em: Date.now(), x};
+    fila.push(i); guardaFila(); agendaEnvio(4000);
+  }
+  async function envia1(i) {
+    if (i.op === 'set') { const {error} = await comPrazo(sb.from(T).upsert({col: i.col, id: i.id, dados: i.patch, atualizado_em: new Date().toISOString()})); return error; }
+    const {error} = await comPrazo(sb.rpc('notas_atualizar', {p_col: i.col, p_id: i.id, p_patch: i.patch})); return error;
+  }
+  let enviando = false, tEnvio = null;
+  function agendaEnvio(ms) { clearTimeout(tEnvio); if (fila.length) tEnvio = setTimeout(enviaFila, ms); }
+  async function enviaFila() {
+    if (enviando || !fila.length || !eu) return; enviando = true; const cols = new Set(); let perdidas = 0;
+    try {
+      while (fila.length) {
+        const i = fila[0];
+        if (i.uid && i.uid !== eu.id) { fila.shift(); perdidas++; continue; } // guardado por outra conta neste aparelho
+        let error; try { error = await envia1(i); } catch (e) { error = e; }
+        if (error && ehRede(error)) break; // ainda sem internet: tenta de novo daqui a pouco
+        fila.shift(); cols.add(i.col);
+        if (error) { perdidas++; console.warn('fila', error); (pendentes[i.col + '/' + i.id] || []).forEach(y => { if (y === i.x) y.ok = false; }); pendentes[i.col + '/' + i.id] = (pendentes[i.col + '/' + i.id] || []).filter(y => y !== i.x); }
+        else { i.x.feito = true; i.x.feitoEm = performance.now(); i.x.fila = false; }
+        guardaFila();
+      }
+    } finally { enviando = false; }
+    cols.forEach(avisa);
+    if (perdidas) window.dispatchEvent(new CustomEvent('notas-fila-erro', {detail: perdidas}));
+    else if (!fila.length && cols.size) window.dispatchEvent(new CustomEvent('notas-fila-ok'));
+    agendaEnvio(15000);
+  }
+  window.addEventListener('online', () => { mostraFila(); agendaEnvio(500); });
+  window.addEventListener('offline', mostraFila);
+  function mostraFila() {
+    let b = document.getElementById('offBar');
+    const n = fila.length, off = !navigator.onLine;
+    if (!n && !off) { if (b) b.hidden = true; return; }
+    if (!b) { b = document.createElement('div'); b.id = 'offBar'; b.setAttribute('role', 'status'); document.body.prepend(b); }
+    b.hidden = false;
+    b.textContent = (off ? 'Sem internet. ' : 'Enviando… ') + (n ? `${n} alteraç${n === 1 ? 'ão guardada' : 'ões guardadas'} neste aparelho. ${off ? 'Pode continuar lançando: vai' + (n === 1 ? '' : 'ão') + ' sozinha' + (n === 1 ? '' : 's') + ' quando a internet voltar.' : ''}` : 'Pode continuar lançando: o que fizer fica guardado e vai sozinho quando a internet voltar.');
+  }
+
   function doc(path) {
     const {col, id} = caminho(path), chave = col + '/' + id;
+    const mostra = x => (vistos[chave] || []).forEach(v => { const d = aplica(v.dados, x); if (d !== undefined) { v.dados = d; v.ok(snapDoc(id, {dados: d})); } });
     const api = {
       id,
       async get() { const {data, error} = await sb.from(T).select('id,dados').eq('col', col).eq('id', id).maybeSingle(); if (error) throw erro(error); return snapDoc(id, data); },
-      async set(dados) { const {error} = await sb.from(T).upsert({col, id, dados, atualizado_em: new Date().toISOString()}); if (error) throw erro(error); avisa(col); },
+      async set(dados) {
+        if (fila.length || !navigator.onLine) { const x = {p: dados, set: true, feito: false, ok: true}; (pendentes[chave] = pendentes[chave] || []).push(x); mostra(x); enfileira('set', col, id, dados, x); return; }
+        let error; try { ({error} = await comPrazo(sb.from(T).upsert({col, id, dados, atualizado_em: new Date().toISOString()}))); } catch (e) { error = e; }
+        if (error && ehRede(error)) { const x = {p: dados, set: true, feito: false, ok: true}; (pendentes[chave] = pendentes[chave] || []).push(x); mostra(x); enfileira('set', col, id, dados, x); return; }
+        if (error) throw erro(error); avisa(col);
+      },
       async update(patch) {
         const x = {p: patch, feito: false, ok: true}; (pendentes[chave] = pendentes[chave] || []).push(x);
-        (vistos[chave] || []).forEach(v => { if (v.dados !== undefined) { v.dados = mescla(v.dados, patch); v.ok(snapDoc(id, {dados: v.dados})); } });
-        try { const {error} = await sb.rpc('notas_atualizar', {p_col: col, p_id: id, p_patch: patch}); if (error) { x.ok = false; throw erro(error); } }
-        finally { x.feito = true; x.feitoEm = performance.now(); if (!x.ok) pendentes[chave] = (pendentes[chave] || []).filter(y => y !== x); avisa(col); }
+        mostra(x);
+        // já tem coisa esperando (ou está sem internet): entra no fim da fila para não trocar a ordem
+        if (fila.length || !navigator.onLine) { enfileira('update', col, id, patch, x); return; }
+        let falhaRede = false;
+        try { const {error} = await comPrazo(sb.rpc('notas_atualizar', {p_col: col, p_id: id, p_patch: patch})); if (error) { if (ehRede(error)) { falhaRede = true; return; } x.ok = false; throw erro(error); } }
+        catch (e) { if (!x.ok || !ehRede(e)) { x.ok = false; throw e; } falhaRede = true; }
+        finally {
+          if (falhaRede) enfileira('update', col, id, patch, x);
+          else { x.feito = true; x.feitoEm = performance.now(); if (!x.ok) pendentes[chave] = (pendentes[chave] || []).filter(y => y !== x); avisa(col); }
+        }
       },
       async delete() { const {error} = await sb.from(T).delete().eq('col', col).eq('id', id); if (error) throw erro(error); avisa(col); },
       onSnapshot(ok, falha) {
         let vivo = true; const v = {ok: s => { if (vivo) ok(s); }, dados: undefined};
         (vistos[chave] = vistos[chave] || []).push(v);
-        const busca = () => { const desde = performance.now(); api.get().then(s => { if (!vivo) return; const d = aplicaPend(chave, s.exists ? s.data() : undefined, desde); v.dados = d; ok(snapDoc(id, d === undefined ? null : {dados: d})); }, e => { if (vivo && falha) falha(e); }); };
+        const busca = () => { const desde = performance.now(); api.get().then(s => { if (!vivo) return; const d = aplicaPend(chave, s.exists ? s.data() : undefined, desde); v.dados = d; ok(snapDoc(id, d === undefined ? null : {dados: d})); }, e => {
+          if (!vivo) return;
+          // sem internet: continua mostrando o que já estava na tela (e o que está guardado no aparelho)
+          if (ehRede(e)) { mostraFila(); const d = v.dados !== undefined ? v.dados : aplicaPend(chave, ultimos[chave], desde); if (d !== undefined) { v.dados = d; ok(snapDoc(id, {dados: d})); return; } }
+          if (falha) falha(e);
+        }); };
         const sai = ouvir(col, busca); busca();
         return () => { vivo = false; sai(); vistos[chave] = (vistos[chave] || []).filter(y => y !== v); };
       }
@@ -87,11 +159,12 @@
           if (error) throw erro(error);
           linhas.push(...data); if (data.length < P) break;
         }
-        return snapCol(linhas);
+        linhas.forEach(r => ultimos[col + '/' + r.id] = r.dados);
+        return snapCol(linhas.map(r => comFila(col, r)));
       },
       onSnapshot(ok, falha) {
-        let vivo = true, n = 0;
-        const busca = () => { const meu = ++n; api.get().then(s => { if (vivo && meu === n) ok(s); }, e => { if (vivo && falha) falha(e); }); };
+        let vivo = true, n = 0, teve = false;
+        const busca = () => { const meu = ++n; api.get().then(s => { if (vivo && meu === n) { teve = true; ok(s); } }, e => { if (!vivo) return; if (teve && ehRede(e)) { mostraFila(); return; } if (falha) falha(e); }); };
         const sai = ouvir(col, busca); busca();
         return () => { vivo = false; sai(); };
       }
@@ -147,10 +220,13 @@
       <button class="btn" id="lgSair">Sair e entrar com outra conta</button></section>`;
     $('#lgSair').onclick = sair;
   }
-  async function sair() { await sb.auth.signOut(); location.hash = ''; location.reload(); }
+  async function sair() {
+    if (fila.length && !window.confirm(`Ainda há ${fila.length} alteração(ões) guardada(s) neste aparelho esperando internet. Se sair agora, elas são perdidas. Sair mesmo assim?`)) return;
+    if (fila.length) { fila = []; guardaFila(); }
+    await sb.auth.signOut(); location.hash = ''; location.reload(); }
 
   window.NotasSB = {
-    sb, sair, eGerente: false,
+    sb, sair, eGerente: false, filaPendente: () => fila.length,
     async use(cap) { return cap === 'db' ? db : cap === 'user' ? user : cap === 'downloads' ? downloads : null; },
     async entrar() {
       const {data: {session}} = await sb.auth.getSession();
@@ -165,6 +241,7 @@
       if (error || !ok) { semAcesso(); return false; }
       $('#nav').hidden = false;
       sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') location.reload(); });
+      mostraFila(); agendaEnvio(1500);
       return true;
     }
   };

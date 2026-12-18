@@ -73,9 +73,11 @@ async function iniciar() {
   db.collection('fornecedores').onSnapshot(s => { S.fornUser = {}; s.docs.forEach(d => S.fornUser[d.id] = d.data()); juntaForn(); S.ready.forn = true; render(); }, erro);
   // relação de fornecedores do sistema da loja (importada): carrega uma vez
   db.doc('base/fornecedores').get().then(d => { S.fornBase = (d.exists && d.data()) || {}; juntaForn(); render(); }).catch(e => console.warn('base forn', e));
-  db.collection('lotes').where('data', '>=', desde).onSnapshot(s => { S.lotes = {}; S.lotesTodos = {}; s.docs.forEach(d => { const x = d.data(); S.lotesTodos[d.id] = x; if (!x.excluido) S.lotes[d.id] = x; }); S.ready.lotes = true; render(); }, erro);
+  db.collection('lotes').where('data', '>=', desde).onSnapshot(s => { S.lotes = {}; S.lotesTodos = {}; s.docs.forEach(d => { const x = d.data(); S.lotesTodos[d.id] = x; if (!x.excluido) S.lotes[d.id] = x; }); if (!S.ready.lotes) setTimeout(carregaIndice, 1500); S.ready.lotes = true; render(); }, erro);
   setTimeout(() => { if (!S.ready.lotes) { $('#view').innerHTML = '<div class="note warn">Os dados estão demorando para chegar. Verifique a internet; a página continua tentando sozinha.</div>'; } }, 10000);
 }
+window.addEventListener('notas-fila-ok', () => toast('Internet voltou: tudo que estava guardado no aparelho foi enviado.'));
+window.addEventListener('notas-fila-erro', e => toast(`${e.detail} alteração(ões) guardada(s) não puderam ser enviadas (sem permissão). Confira o lote.`));
 async function nome(uid) {
   if (!uid || !S.user) return '';
   if (S.nomes[uid] !== undefined) return S.nomes[uid];
@@ -95,19 +97,19 @@ function falhou(e) {
 }
 
 /* ---------- rotas ---------- */
-function rota() { const h = location.hash.slice(1); if (h.startsWith('lote-')) return {v: 'lote', id: h.slice(5)}; return {v: ['relatorios', 'cadastros'].includes(h) ? h : 'lotes'}; }
+function rota() { const h = location.hash.slice(1); if (h.startsWith('lote-')) return {v: 'lote', id: h.slice(5)}; return {v: ['relatorios', 'cadastros', 'semvalor'].includes(h) ? h : 'lotes'}; }
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 
 function render() {
   const r = rota();
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (r.v === 'lote' ? 'lotes' : r.v)));
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (r.v === 'lote' || r.v === 'semvalor' ? 'lotes' : r.v)));
   if (!S.db) { if (S.conectando) return; $('#view').innerHTML = '<div class="card stackv"><h2>Sem conexão com o banco</h2><p class="muted">Não foi possível falar com o servidor. Verifique a internet e recarregue a página.</p></div>'; return; }
   if (r.v !== 'lote' && S.unLote) { S.unLote(); S.unLote = null; S.loteId = null; S.lote = null; S.desenhado = null; }
   if (r.v === 'lote') { if (S.loteId === r.id && S.lote !== undefined && document.getElementById('lPdf')) return; return vLote(r.id); }
   if (!S.ready.lotes || !S.ready.mot) return;
   // os dados chegam ao vivo (outra pessoa lançando nota): redesenhar sem apagar o que está sendo digitado
   const chave = r.v + (r.v === 'cadastros' ? ':' + S.cadTab : ''), g = S.vista === chave ? guardaCampos() : null; S.vista = chave;
-  if (r.v === 'lotes') vLotes(); else if (r.v === 'relatorios') vRel(); else vCad();
+  if (r.v === 'lotes') vLotes(); else if (r.v === 'relatorios') vRel(); else if (r.v === 'semvalor') vSemValor(); else vCad();
   if (g) voltaCampos(g);
 }
 function guardaCampos() {
@@ -203,6 +205,12 @@ function resumoMes(lotes, m, ateDia) {
   });
   return r;
 }
+// variação contra o período anterior: "▲ 18%" / "▼ 5%" / "novo"
+function varia(v, ant, titulo) {
+  if (!(ant > 0)) return v > 0 && ant === 0 ? `<span class="dl novo" title="${esc(titulo || '')}">novo</span>` : '';
+  const p = Math.round((v - ant) * 100 / ant); if (!p) return `<span class="dl" title="${esc(titulo || '')}">= </span>`;
+  return `<span class="dl ${p > 0 ? 'up' : 'dn'}" title="${esc(titulo || '')}">${p > 0 ? '▲' : '▼'} ${Math.abs(p)}%</span>`;
+}
 function painelMes(all, m, meses) {
   const hj = hoje(), atual = m === hj.slice(0, 7), dia = atual ? +hj.slice(8) : 0;
   const tot = resumoMes(all, m), pm = mesAnterior(m), ant = resumoMes(all, pm, dia || 0);
@@ -229,7 +237,7 @@ function painelMes(all, m, meses) {
       <div class="xlab">${vals.map(x => `<span>${x.d === 1 || x.d % 5 === 0 ? x.d : ''}</span>`).join('')}</div>
       <div class="tip" id="gTip" hidden></div></div>
     <details class="sec" style="border:0;padding:0"><summary>Ver em tabela</summary><table class="stack sort"><thead><tr><th>Dia</th><th class="n">Notas</th><th class="n">Valor</th></tr></thead><tbody>${vals.filter(x => x.n).map(x => `<tr><td>${esc(br(x.k))}</td><td class="n">${x.n}</td><td class="n">${esc(reais(x.v))}</td></tr>`).join('')}</tbody></table></details>` : `<p class="empty">Nenhuma nota em ${nome}.</p>`}
-    ${top.length ? `<h3>Fornecedores de ${nome}</h3><div class="rank">${top.map(([f, x]) => `<div class="rk"><span class="rn">${esc(f)}</span><span class="rb"><i style="width:${x.v * 100 / fmax}%"></i></span><span class="rv">${esc(reais(x.v))}<small>${x.n} nota${x.n === 1 ? '' : 's'}</small></span></div>`).join('')}</div>` : ''}
+    ${top.length ? `<h3>Fornecedores de ${nome}</h3><div class="rank">${top.map(([f, x]) => `<div class="rk"><span class="rn">${esc(f)}</span><span class="rb"><i style="width:${x.v * 100 / fmax}%"></i></span><span class="rv">${esc(reais(x.v))}<small>${x.n} nota${x.n === 1 ? '' : 's'}${ant.n && ant.forn[f] !== undefined ? ' ' + varia(x.v, ant.forn[f].v, `${nomeAnt}: ${reais(ant.forn[f].v)}`) : ant.n && !f.startsWith('Outros (') ? ' ' + varia(x.v, 0) : ''}</small></span></div>`).join('')}</div>${ant.n ? `<p class="muted" style="margin:0;font-size:13px">▲▼ comparado com ${nomeAnt}${atual ? ` até o dia ${dia}` : ''}.</p>` : ''}` : ''}
     <div class="stackv" style="border-top:1px solid var(--line);padding-top:12px">${fechHtml}
       ${S.podeEscrever ? `<div class="row" style="align-items:center"><p class="muted" style="margin:0;flex:1 1 220px">Fechar o mês guarda uma foto do resumo (todas as cidades) para consulta. Os lotes continuam editáveis.</p><button class="btn" id="fechBtn" style="flex:0 1 auto">${fe ? 'Atualizar fechamento' : 'Fechar o mês de ' + nome}</button></div>` : ''}</div>
   </section>`;
@@ -266,6 +274,8 @@ function vLotes() {
   const semMot = !Object.values(S.motoristas).some(m => m.ativo !== false);
   const cont = (() => { const u = S.prefs.ultimoLote, ul = u && S.lotes[u]; if (!ul || ul.concluido || ul.historico) return ''; const n = notasDe(ul).length;
     return `<a class="contLote" href="#lote-${esc(u)}"><span>↩</span><span><b>Continuar lançando</b> no lote de ${esc(br(ul.data).slice(0, 5))} · ${esc(ul.motoristaNome)} · ${n} nota${n === 1 ? '' : 's'}</span><span aria-hidden="true">›</span></a>`; })();
+  const nSv = listaSemValor().length;
+  const svLink = nSv ? `<a class="contLote sv" href="#semvalor"><span>!</span><span><b>${nSv} nota${nSv === 1 ? '' : 's'} sem valor</b> · ver todas numa lista e completar</span><span aria-hidden="true">›</span></a>` : '';
   $('#view').innerHTML = `<section class="card abrirLote"><h2>Abrir lote</h2>
     ${!S.podeEscrever ? '<div class="note warn">Sua conta pode só ver os lotes.</div>' : ''}
     ${semMot ? '<div class="note warn">Cadastre pelo menos um motorista primeiro, em <a href="#cadastros">Cadastros</a>.</div>' : ''}
@@ -276,7 +286,7 @@ function vLotes() {
     <div class="larga"><label for="nlObs">Observação (opcional)</label><input id="nlObs" maxlength="120" placeholder="Ex.: carga da manhã"></div>
     <button class="btn pri" id="nlBtn"${!S.podeEscrever || semMot ? ' disabled' : ''}>Abrir e lançar notas</button>
     </div>
-  </section>${cont}
+  </section>${cont}${svLink}
   <div class="resumo">
     <div class="card"><span class="muted">Hoje</span><b>${esc(reais(rh.v))}</b><span class="muted">${rh.n} nota${rh.n === 1 ? '' : 's'} · ${deHoje.length} lote${deHoje.length === 1 ? '' : 's'}</span></div>
     <div class="card"><span class="muted">Em ${painel.nome}</span><b>${esc(reais(painel.tot.v))}</b><span class="muted">${painel.tot.n} nota${painel.tot.n === 1 ? '' : 's'}</span>${painel.comp}</div></div>
@@ -356,6 +366,45 @@ async function buscaNota() {
   try { const ls = await lotesTodos(); if (seq === buscaSeq) mostraBusca(achaNotas(ls, termo), termo, true); } catch (e) { falhou(e); }
 }
 
+/* ---------- tela: todas as notas sem valor ---------- */
+function listaSemValor() {
+  const m = {...(idxHist ? idxHist.lotes : {}), ...S.lotes}; // os lotes recentes vêm ao vivo
+  Object.entries(S.lotesTodos).forEach(([id, l]) => { if (l.excluido) delete m[id]; });
+  const r = []; Object.entries(m).forEach(([id, l]) => semValor(l).forEach(n => r.push({id, l, n})));
+  return r.sort((a, b) => b.l.data.localeCompare(a.l.data) || (a.n.em || 0) - (b.n.em || 0));
+}
+function vSemValor() {
+  const it = listaSemValor(), g = new Map(); it.forEach(x => (g.get(x.id) || g.set(x.id, []).get(x.id)).push(x));
+  const w = S.podeEscrever, idc = (id, k) => 'sv_' + (id + '_' + k).replace(/[^\w-]/g, '_');
+  $('#view').innerHTML = `<p style="margin:0 0 12px"><a href="#lotes" class="btn ghost sm">← Lotes</a></p><section class="card stackv">
+    <h2>Notas sem valor</h2>
+    <p class="muted" style="margin:0">${it.length ? `${it.length} nota${it.length === 1 ? '' : 's'} em ${g.size} lote${g.size === 1 ? '' : 's'}, de todo o período.${w ? ' Digite o valor: Enter ou Tab grava e passa para a próxima.' : ''}` : 'Nenhuma nota sem valor. Tudo certo!'}${idxHist ? '' : ' <span class="spin"></span> Ainda carregando os lotes antigos…'}</p>
+    ${[...g.entries()].map(([id, xs]) => { const l = xs[0].l; return `<div class="svLote"><h3><a href="#lote-${esc(id)}">${esc(br(l.data))} · ${esc(l.motoristaNome || 'Sem motorista')}</a>${l.historico ? ' <span class="pill">histórico</span>' : ''}</h3>
+      <table class="stack notas"><thead><tr><th>Nota</th><th>Fornecedor</th><th>Emissão</th><th class="n">Valor</th></tr></thead><tbody>${xs.map(({n}) => `<tr><td><b>${esc(n.numero)}</b>${n.obs ? `<br><span class="muted">Obs: ${esc(n.obs)}</span>` : ''}</td><td>${esc(fornNome(n))}<br><span class="muted">${esc(fmtCnpj(n.cnpj))}</span></td><td>${esc(br(n.emissao))}</td><td class="n">${w ? `<input class="vIn" id="${idc(id, n.chave)}" data-sv="${esc(id)}" data-k="${esc(n.chave)}" inputmode="decimal" placeholder="Valor R$" aria-label="Valor da nota ${esc(n.numero)}" autocomplete="off">` : 'sem valor'}</td></tr>`).join('')}</tbody></table></div>`; }).join('')}
+  </section>`;
+  const ins = [...document.querySelectorAll('[data-sv]')];
+  ins.forEach((inp, ix) => {
+    const grava = () => {
+      if (inp.dataset.ok || !inp.value.trim()) return false;
+      const v = centavos(inp.value); if (!(v > 0)) { toast('Valor inválido.'); return null; }
+      const id = inp.dataset.sv, k = inp.dataset.k, l = S.lotes[id] || (idxHist && idxHist.lotes[id]), n = l && l.notas[k]; if (!n) return false;
+      inp.dataset.ok = '1'; inp.disabled = true;
+      S.db.doc('lotes/' + id).update({notas: {[k]: {valor: v}}, hist: H(`Colocou o valor da nota ${n.numero}: ${reais(v)}`)})
+        .then(() => { if (idxHist && idxHist.lotes[id] && idxHist.lotes[id].notas[k]) idxHist.lotes[id].notas[k] = {...idxHist.lotes[id].notas[k], valor: v}; toast(`Nota ${n.numero}: ${reais(v)} gravado.`); })
+        .catch(e => { inp.dataset.ok = ''; inp.disabled = false; falhou(e); });
+      return true;
+    };
+    inp.onkeydown = e => {
+      const tab = e.key === 'Tab'; if (e.key !== 'Enter' && !tab) return;
+      e.preventDefault();
+      if (grava() === null) return;
+      let j = ix + (tab && e.shiftKey ? -1 : 1); while (ins[j] && ins[j].dataset.ok) j += tab && e.shiftKey ? -1 : 1;
+      if (ins[j]) { ins[j].focus({preventScroll: true}); ins[j].scrollIntoView({block: 'nearest'}); } else inp.blur();
+    };
+    inp.onchange = () => grava();
+  });
+}
+
 /* ---------- tela: um lote ---------- */
 let form = {chave: '', info: null, dup: null};
 function vLote(id) {
@@ -404,9 +453,32 @@ function ligaValores(id, l) {
     inp.onchange = () => { S.focoValor = null; grava(); };
   });
 }
+/* nota repetida: olha os lotes dos últimos 6 meses (ao vivo) e também o histórico inteiro (índice carregado uma vez) */
+let idxHist = null;
+async function carregaIndice() {
+  try {
+    todosLotes = null; const ls = await lotesTodos(), k = {}, cn = {};
+    ls.forEach(([id, l]) => Object.entries(l.notas || {}).forEach(([ch, n]) => {
+      if (!n) return; k[ch] = id;
+      if (!ehChave(ch) && n.cnpj && +n.numero) cn[n.cnpj + '|' + (+n.numero)] = [id, ch]; // histórico importado: sem chave, só número + CNPJ
+    }));
+    idxHist = {k, cn, lotes: Object.fromEntries(ls)};
+    if (rota().v === 'lotes' && S.ready.lotes) render();
+  } catch (e) { console.warn('indice', e); }
+  setTimeout(carregaIndice, idxHist ? 600000 : 60000);
+}
 function procuraDup(chave) {
   const lotes = {...S.lotes}; if (S.loteId && S.lote) lotes[S.loteId] = S.lote;
   for (const [id, l] of Object.entries(lotes)) { const n = l.notas && l.notas[chave]; if (n) return {id, l, n}; }
+  const info = ehChave(chave) ? NFScan.parse(chave) : null, cn = info && info.cnpj + '|' + (+info.numero);
+  // notas do histórico (sem chave) com o mesmo número e o mesmo fornecedor
+  if (cn) for (const [id, l] of Object.entries(lotes)) for (const [ch, n] of Object.entries(l.notas || {})) if (n && !ehChave(ch) && n.cnpj + '|' + (+n.numero) === cn) return {id, l, n};
+  if (!idxHist) return null;
+  const vivo = id => S.lotesTodos[id] || id === S.loteId; // lotes recentes já foram olhados acima, com os dados mais novos
+  const id = idxHist.k[chave];
+  if (id && !vivo(id)) { const l = idxHist.lotes[id]; return {id, l, n: l.notas[chave]}; }
+  const h = cn && idxHist.cn[cn];
+  if (h && !vivo(h[0])) { const l = idxHist.lotes[h[0]]; return {id: h[0], l, n: l.notas[h[1]]}; }
   return null;
 }
 function desenhaLote() {
@@ -984,7 +1056,13 @@ function vRel() {
       let q = tudo ? S.db.collection('lotes') : S.db.collection('lotes').where('data', '>=', r.de).where('data', '<=', r.ate);
       if (r.mot) q = q.where('motoristaId', '==', r.mot);
       if (r.cid) q = q.where('cidadeId', '==', r.cid);
-      const s = await q.get(); r.dados = s.docs.map(d => ({id: d.id, ...d.data()})).filter(l => !l.excluido).sort((a, b) => a.data.localeCompare(b.data) || (a.criadoEm || 0) - (b.criadoEm || 0));
+      r.ant = null;
+      const pa = tudo ? null : periodoAnterior(r.de, r.ate);
+      let qa = pa && S.db.collection('lotes').where('data', '>=', pa.de).where('data', '<=', pa.ate);
+      if (qa && r.mot) qa = qa.where('motoristaId', '==', r.mot);
+      if (qa && r.cid) qa = qa.where('cidadeId', '==', r.cid);
+      const pAnt = qa ? qa.get().then(sa => ({...pa, dados: sa.docs.map(d => ({id: d.id, ...d.data()})).filter(l => !l.excluido)})).catch(e => { console.warn('anterior', e); return null; }) : Promise.resolve(null);
+      const s = await q.get(); r.ant = await pAnt; r.dados = s.docs.map(d => ({id: d.id, ...d.data()})).filter(l => !l.excluido).sort((a, b) => a.data.localeCompare(b.data) || (a.criadoEm || 0) - (b.criadoEm || 0));
       if (tudo) { r.de = r.dados.length ? r.dados[0].data : hoje(); r.ate = r.dados.length && r.dados[r.dados.length - 1].data > hoje() ? r.dados[r.dados.length - 1].data : hoje(); $('#rDe').value = r.de; $('#rAte').value = r.ate; }
       desenhaRel();
     } catch (e) { console.warn(e); $('#rOut').innerHTML = '<div class="note err">Não foi possível buscar. Tente de novo.</div>'; }
@@ -1003,6 +1081,16 @@ function vRel() {
     $('#rDe').value = de; $('#rAte').value = ate; busca();
   });
   if (r.dados) desenhaRel(); else busca();
+}
+// período anterior do mesmo tamanho (mês inteiro → mês anterior; "este mês" → mesmo trecho do mês passado)
+function periodoAnterior(de, ate) {
+  const ultimo = m => addDias((+m.slice(5, 7) === 12 ? (+m.slice(0, 4) + 1) + '-01' : m.slice(0, 5) + pad(+m.slice(5, 7) + 1)) + '-01', -1);
+  if (de.slice(8) === '01' && de.slice(0, 7) === ate.slice(0, 7)) {
+    const pm = mesAnterior(de.slice(0, 7)), fimPm = ultimo(pm);
+    if (ate === ultimo(de.slice(0, 7))) return {de: pm + '-01', ate: fimPm};
+    const a = pm + '-' + ate.slice(8); return {de: pm + '-01', ate: a > fimPm ? fimPm : a};
+  }
+  const n = diasEntre(de, ate) + 1; return {de: addDias(de, -n), ate: addDias(de, -1)};
 }
 const temFiltroNota = r => !!(r.forn || r.num || r.val);
 const notaOk = (r, n) => (!r.forn || n.cnpj === r.forn) && (!r.num || String(+n.numero) === r.num) && (!r.val || n.valor === r.val);
@@ -1026,6 +1114,9 @@ function desenhaRel() {
   const o = $('#rOut'); if (!o) return;
   if (!nt) { o.innerHTML = `<div class="card empty">Nenhuma nota ${r.de === r.ate ? 'em ' + esc(br(r.de)) : 'de ' + esc(br(r.de)) + ' a ' + esc(br(r.ate))} com esses filtros.</div>`; return; }
   const filtros = [r.cid && S.cidades[r.cid] && 'Cidade: ' + S.cidades[r.cid].nome, r.mot && S.motoristas[r.mot] && 'Motorista: ' + S.motoristas[r.mot].nome, r.forn && 'Fornecedor: ' + fornRotulo(r.forn), r.num && 'Nota nº ' + r.num, r.val && 'Valor: ' + reais(r.val)].filter(Boolean);
+  const agA0 = r.ant ? agrega({...r, dados: r.ant.dados}) : null, agA = agA0 && agA0.nt ? agA0 : null, perA = r.ant ? (r.ant.de === r.ant.ate ? br(r.ant.de) : `${br(r.ant.de)} a ${br(r.ant.ate)}`) : '';
+  const fA = {}, mA = {}; if (agA) { agA.porForn.forEach(f => fA[f.cnpj || '?'] = f.v); agA.porMot.forEach(([k, x]) => mA[k] = x.v); }
+  const vA = (v, a) => agA ? ' ' + varia(v, a || 0, `Período anterior (${perA}): ${reais(a || 0)}`) : '';
   const pct = v => tot ? v * 100 / tot : 0, pctTxt = v => pct(v).toFixed(1).replace('.', ',') + '%';
   const barra = v => `<span class="mini"><i style="width:${Math.max(2, pct(v)).toFixed(1)}%"></i></span>`;
   const pl = (n, um, varios) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
@@ -1047,8 +1138,8 @@ function desenhaRel() {
   if (!abas.some(([k]) => k === r.aba)) r.aba = r.num || r.val ? 'notas' : 'forn';
   const MAXN = 400, dica = '<p class="muted ddDica">Toque numa linha para ver o que tem dentro.</p>';
   const corpo = {
-    forn: () => dica + [...porForn.entries()].sort((a, b) => soma(b[1]) - soma(a[1])).map(([c, it]) => linha(esc(fornNome(it[0].n)), esc(fmtCnpj(c === '?' ? '' : c)), pl(it.length, 'nota', 'notas'), soma(it), () => tabNotas(it.slice().reverse(), ['envio', 'mot']))).join(''),
-    mot: () => dica + grupoLotes(lotesMot).map(x => linha(esc(x.k), '', `${pl(x.gs.length, 'lote', 'lotes')} · ${pl(x.it.length, 'nota', 'notas')}`, soma(x.it), () => listaLotes(x.gs, false))).join(''),
+    forn: () => dica + [...porForn.entries()].sort((a, b) => soma(b[1]) - soma(a[1])).map(([c, it]) => linha(esc(fornNome(it[0].n)), esc(fmtCnpj(c === '?' ? '' : c)), pl(it.length, 'nota', 'notas') + vA(soma(it), fA[c]), soma(it), () => tabNotas(it.slice().reverse(), ['envio', 'mot']))).join(''),
+    mot: () => dica + grupoLotes(lotesMot).map(x => linha(esc(x.k), '', `${pl(x.gs.length, 'lote', 'lotes')} · ${pl(x.it.length, 'nota', 'notas')}` + vA(soma(x.it), mA[x.k]), soma(x.it), () => listaLotes(x.gs, false))).join(''),
     cid: () => dica + grupoLotes(lotesCid).map(x => linha(esc(x.k), '', `${pl(x.gs.length, 'lote', 'lotes')} · ${pl(x.it.length, 'nota', 'notas')}`, soma(x.it), () => listaLotes(x.gs, true))).join(''),
     lotes: () => dica + listaLotes([...porLote.values()], true),
     notas: () => { const it = ag.itens.slice().reverse(); return `${it.length > MAXN ? `<p class="muted" style="margin:0 0 8px">Mostrando as ${MAXN} mais recentes de ${it.length}. O PDF e o Excel trazem todas.</p>` : ''}<div class="card abaCorpo">${tabNotas(it.slice(0, MAXN), ['envio', 'forn', 'mot'])}</div>`; }
@@ -1056,8 +1147,8 @@ function desenhaRel() {
   o.innerHTML = `<div class="relHead"><div><span class="muted">${r.p === 'tudo' ? 'Todo o período' : 'Período'}</span><h2>${r.de === r.ate ? esc(br(r.de)) : esc(br(r.de)) + ' a ' + esc(br(r.ate))}</h2>${filtros.length ? `<div class="fAtivos">${filtros.map(f => `<span class="pill">${esc(f)}</span>`).join('')}</div>` : ''}</div>
     <div class="relAcoes"><button class="btn" id="rPdf">Baixar PDF</button><button class="btn" id="rXls">Baixar Excel</button></div></div>
     <div class="resumo relRes">
-      <div class="card"><span class="muted">Total</span><b>${esc(reais(tot))}</b></div>
-      <div class="card"><span class="muted">Notas</span><b>${nt.toLocaleString('pt-BR')}</b></div>
+      <div class="card"><span class="muted">Total</span><b>${esc(reais(tot))}</b>${agA ? `<span class="muted cmp">${varia(tot, agA.tot)} vs ${esc(perA)} (${esc(reais(agA.tot))})</span>` : ''}</div>
+      <div class="card"><span class="muted">Notas</span><b>${nt.toLocaleString('pt-BR')}</b>${agA ? `<span class="muted cmp">${varia(nt, agA.nt)} vs ${agA.nt.toLocaleString('pt-BR')}</span>` : ''}</div>
       <div class="card"><span class="muted">Lotes</span><b>${ag.lotes.toLocaleString('pt-BR')}</b></div>
       <div class="card"><span class="muted">Média por nota</span><b>${esc(reais(Math.round(tot / nt)))}</b></div>
     </div>
