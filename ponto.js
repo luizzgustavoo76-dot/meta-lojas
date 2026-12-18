@@ -401,15 +401,23 @@ const PT_CLT_K = ['MAIS DE 6h SEM PAUSA','SEM INTERVALO','INTERJORNADA < 11h','7
 async function renderPontoMes(app){
   const hojeBR=ptAgoraBR().dia;
   if(!S._ptDias){ app.innerHTML='<div class="empty"><span class="spin"></span> Carregando o ponto…</div>'; try{ S._ptDias=(await q(S.sb.rpc('ponto_dias')))||[]; }catch(e){ app.innerHTML=`<div class="note err">${esc(e.message||e)}</div>`; return; } }
+  const banco=S.ptPer==='banco';
   const meses=[...new Set([hojeBR.slice(0,7), ...S._ptDias.map(x=>x.dia.slice(0,7))])].sort().reverse();
-  if(!S.ptMes || !meses.includes(S.ptMes)) S.ptMes=meses[0];
-  const mes=S.ptMes, ini=mes+'-01', fimMes=fimDoMes(mes), ontem=ptAddDia(hojeBR,-1);
+  /* banco de horas fecha do dia 20 ao dia 19: o período "de dez/2026" vai de 20/11 a 19/12 */
+  const mesBanco = hojeBR.slice(8)>='20'? ptAddDia(fimDoMes(hojeBR.slice(0,7)),1).slice(0,7) : hojeBR.slice(0,7);
+  const opcoes = banco? [...new Set([mesBanco, ...meses])].sort().reverse() : meses;
+  if(!S.ptMes || !opcoes.includes(S.ptMes)) S.ptMes=opcoes[0];
+  const mes=S.ptMes, ontem=ptAddDia(hojeBR,-1);
+  const perDe = m => banco? { ini: ptAddDia(m+'-01',-1).slice(0,7)+'-20', fim: m+'-19' } : { ini: m+'-01', fim: fimDoMes(m) };
+  const ini=perDe(mes).ini, fimMes=perDe(mes).fim;
   const fim = fimMes<ontem? fimMes : ontem;   // o dia de hoje ainda está acontecendo: entra só até ontem
-  const nomeMes=new Date(ini+'T12:00:00Z').toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
-  const cab=ptAbas()+`<div class="row" style="align-items:flex-end;margin-bottom:12px;gap:8px;flex-wrap:wrap"><div><h1>📆 Ponto do mês</h1><p class="sub" style="margin:0">Tudo o que aconteceu de ${fD(ini)} a ${fD(fim<ini?ini:fim)}: horas, extras, horas a menos, faltas pela escala e regras da CLT, por funcionário.</p></div><div class="sp"></div>
-    <label class="f" style="margin:0">Mês<select id="ptMesSel">${meses.map(m=>`<option value="${m}" ${m===mes?'selected':''}>${esc(new Date(m+'-15T12:00:00Z').toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}))}</option>`).join('')}</select></label></div>`;
+  const rotPer = m => { const p=perDe(m); return banco? `${fD(p.ini).slice(0,5)} a ${fD(p.fim).slice(0,5)}` : new Date(m+'-15T12:00:00Z').toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}); };
+  const cab=ptAbas()+`<div class="row" style="align-items:flex-end;margin-bottom:12px;gap:8px;flex-wrap:wrap"><div><h1>${banco?'🏦 Banco de horas':'📆 Ponto do mês'}</h1><p class="sub" style="margin:0">${banco?'Fecha do dia 20 ao dia 19. ':''}De ${fD(ini)} a ${fD(fim<ini?ini:fim)}: horas, extras, horas a menos, faltas pela escala e regras da CLT, por funcionário.</p></div><div class="sp"></div>
+    <div class="tl-chips" style="display:flex;gap:6px;align-items:center"><button class="chip ${banco?'':'on'}" data-ptper="mes">Mês (1 ao fim)</button><button class="chip ${banco?'on':''}" data-ptper="banco">Banco de horas (20 a 19)</button></div>
+    <label class="f" style="margin:0">${banco?'Período':'Mês'}<select id="ptMesSel">${opcoes.map(m=>`<option value="${m}" ${m===mes?'selected':''}>${esc(rotPer(m))}</option>`).join('')}</select></label>
+    <button class="btn p" id="pmPdf" title="Resumo e ocorrências de cada funcionário, para o RH">📄 PDF para o RH</button></div>`;
   if(fim<ini){ app.innerHTML=cab+`<div class="card empty">O mês começou hoje: o resumo aparece a partir de amanhã.</div>`; ligarMes(); return; }
-  const chave=mes+'|'+fim;
+  const chave=ini+'|'+fim;
   if(!S._ptMesCache || S._ptMesCache.k!==chave){
     app.innerHTML=cab+'<div class="empty"><span class="spin"></span> Conferindo o mês inteiro…</div>'; ligarMes();
     try{ S._ptMesCache={k:chave, A:await carregarPonto(fim, ptAddDia(ini,-10))}; }catch(e){ app.innerHTML=cab+`<div class="note err">Erro ao carregar: ${esc(e.message||e)}</div>`; ligarMes(); return; }
@@ -428,7 +436,7 @@ async function renderPontoMes(app){
       const okSaldo = P.st==='saiu';
       if(okSaldo) x.trab+=P.trab; else x.trab+=P.trab;
       let ex=0, menos=0;
-      if(okSaldo && !P.apr && P.saldo>0) ex=P.saldo;
+      if(okSaldo && !P.apr && P.saldo>PT.tol) ex=P.saldo;   // CLT art. 58 §1º: até 10 min no dia não conta
       if(als.some(a=>a.k==='PERDA: SAIU ANTES / HORAS A MENOS') && !P.just) menos=-P.saldo;
       x.ext+=ex; x.menos+=menos;
       if(als.some(a=>a.k==='PERDA: NÃO VOLTOU / BATIDA FALTANDO')) x.batFalt++;
@@ -454,7 +462,7 @@ async function renderPontoMes(app){
   const Lv = F? L.filter(x=>FV[F](x)>0).sort((a,b)=>FV[F](b)-FV[F](a)) : L;
   let kpN=0; const kfs=['ext','menos','faltas','batFalt','nclt'];
   const kp=(l,v,d,cor)=>{ const f=kfs[kpN++]; return `<div class="kpi" data-pmf="${f}" title="Clique para ver quem são" style="cursor:pointer;${F===f?'outline:2px solid var(--accent,#d71920);':''}"><div class="l">${l} ›</div><div class="v"${cor?` style="color:${cor}"`:''}>${v}</div><div class="d">${d}</div></div>`; };
-  const kpis=`<div class="grid kpis" style="margin-bottom:12px">${kp('Horas extras',ptH(tot('ext')),`${L.filter(x=>x.ext>PT.tol).length} pessoas com extra`)}${kp('Horas a menos',ptH(tot('menos')),`saiu antes / chegou depois · ${L.filter(x=>x.menos>0).length} pessoas`,'var(--bad)')}${kp('Faltas',String(tot(x=>x.faltas.length)),temEsc?`${L.filter(x=>x.faltas.length).length} pessoas · pela escala lançada`:'lance a escala para o site saber quem faltou','var(--bad)')}${kp('Batidas faltando',String(tot('batFalt')),'dias com ponto incompleto')}${kp('Regras da CLT',String(tot('nclt')),'almoço fora, 6h sem pausa, interjornada, 6º dia…')}</div>`;
+  const kpis=`<div class="grid kpis" style="margin-bottom:12px">${kp('Horas extras',ptH(tot('ext')),`${L.filter(x=>x.ext>0).length} pessoas · só dias acima de ${PT.tol} min`)}${kp('Horas a menos',ptH(tot('menos')),`saiu antes / chegou depois · ${L.filter(x=>x.menos>0).length} pessoas`,'var(--bad)')}${kp('Faltas',String(tot(x=>x.faltas.length)),temEsc?`${L.filter(x=>x.faltas.length).length} pessoas · pela escala lançada`:'lance a escala para o site saber quem faltou','var(--bad)')}${kp('Batidas faltando',String(tot('batFalt')),'dias com ponto incompleto')}${kp('Regras da CLT',String(tot('nclt')),'almoço fora, 6h sem pausa, interjornada, 6º dia…')}</div>`;
   const tdN=(v,dv,txt)=>`<td class="n" data-v="${dv}">${txt}</td>`;
   const linha=(x,i)=>{ const js=Object.entries(x.just).map(([t,n])=>`${n} ${t}`).join(', ');
     const cl=[...Object.entries(x.clt).map(([k,n])=>`${n}× ${PT_ROT[k]||k}`), x.alm?`${x.alm}× almoço fora da regra`:''].filter(Boolean).join(' · ');
@@ -466,13 +474,27 @@ async function renderPontoMes(app){
       <tr class="pm-d ord-filho hide" data-pmd="${i}"><td colspan="11" style="background:#faf8f4">${detalhe(x)}</td></tr>`; };
   const detalhe=x=>`<div style="max-height:360px;overflow:auto"><table class="fc-t" style="font-size:13px"><thead><tr><th>Dia</th><th>Batidas</th><th class="n">Trabalhou</th><th class="n">Saldo</th><th>Ocorrências</th></tr></thead><tbody>${x.det.sort((a,b)=>a.dia.localeCompare(b.dia)).map(d=>`<tr><td>${esc(new Date(d.dia+'T12:00:00Z').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',timeZone:'UTC'}))}</td><td>${d.v.length?d.v.map(ptHm).join(' · '):'<span class="muted">sem batida</span>'}</td><td class="n">${d.trab?ptH(d.trab):''}</td><td class="n">${d.saldo==null?'':`<span style="color:${d.saldo<-PT.tol?'var(--bad)':d.saldo>PT.tol?'var(--good)':'inherit'}">${d.saldo>=0?'+':''}${ptH(d.saldo)}</span>`}</td><td class="small">${d.oc.length?d.oc.map(o=>`<span style="color:${/FALTA|menos|faltando|6h|Interjornada|dias|Mais de 2h/i.test(o)?'var(--bad)':'inherit'}">${esc(o)}</span>`).join(' · '):'<span class="muted">ok</span>'}</td></tr>`).join('')}</tbody></table></div>`;
   app.innerHTML=cab+kpis+`<div class="card"><div class="row" style="gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><h2 style="margin:0" id="pmTab">Por funcionário${F?` <span class="small muted" style="font-weight:400">· só ${Lv.length} ${FN[F]}</span> <button class="btn" id="pmTodos" style="font-size:12.5px;padding:4px 10px">✕ ver todos</button>`:''}</h2><div class="sp"></div><input id="ptBuscaM" type="search" placeholder="🔍 Pesquisar funcionário…" value="${esc(S.ptBusca||'')}" style="max-width:300px"></div>
-    <p class="small muted" style="margin:-2px 0 8px">Clique no título de uma coluna para ordenar e na pessoa para ver o dia a dia. Saldo = extras − horas a menos (tolerância de ${PT.tol} min já considerada nos alertas). O dia de hoje entra amanhã.${temEsc?'':' <b>Sem escala lançada neste mês:</b> faltas não são contadas.'}</p>
-    <div class="fc-wrap" style="overflow:auto"><table class="fc-t ord pt-tab"><thead><tr><th>Funcionário</th><th class="n" data-num>Dias</th><th class="n" data-num>Horas trab.</th><th class="n" data-num>Extras</th><th class="n" data-num>Horas a menos</th><th class="n" data-num>Saldo</th><th class="n" data-num>Faltas</th><th data-num>Folgas / justif.</th><th class="n" data-num>Atrasos</th><th class="n" data-num>Batidas faltando</th><th data-num>CLT</th></tr></thead><tbody>${Lv.map(linha).join('')||'<tr><td colspan="11" class="small muted">ninguém</td></tr>'}</tbody></table></div></div>`;
+    <p class="small muted" style="margin:-2px 0 8px">Clique no título de uma coluna para ordenar e na pessoa para ver o dia a dia. ${banco?'Banco':'Saldo'} = extras − horas a menos; dias com até ${PT.tol} min para mais ou para menos não contam (CLT). Dia com batida faltando fica fora da conta até ser corrigido. O dia de hoje entra amanhã.${temEsc?'':' <b>Sem escala lançada neste mês:</b> faltas não são contadas.'}</p>
+    <div class="fc-wrap" style="overflow:auto"><table class="fc-t ord pt-tab"><thead><tr><th>Funcionário</th><th class="n" data-num>Dias</th><th class="n" data-num>Horas trab.</th><th class="n" data-num>Extras</th><th class="n" data-num>Horas a menos</th><th class="n" data-num>${banco?'Banco':'Saldo'}</th><th class="n" data-num>Faltas</th><th data-num>Folgas / justif.</th><th class="n" data-num>Atrasos</th><th class="n" data-num>Batidas faltando</th><th data-num>CLT</th></tr></thead><tbody>${Lv.map(linha).join('')||'<tr><td colspan="11" class="small muted">ninguém</td></tr>'}</tbody></table></div></div>`;
   ligarMes();
   app.querySelectorAll('[data-pmf]').forEach(k=>k.onclick=()=>{ S.ptMesF = S.ptMesF===k.dataset.pmf? null : k.dataset.pmf; renderPontoMes(app).then(()=>$('#pmTab')?.scrollIntoView({behavior:'smooth',block:'start'})); });
   $('#pmTodos')?.addEventListener('click',()=>{ S.ptMesF=null; renderPontoMes(app); });
+  $('#pmPdf')?.addEventListener('click',()=>{
+    const per=`${fD(ini)} a ${fD(fim)}`, sal=x=>`${x>=0?'+':''}${ptH(x)}`;
+    const quem = F? Lv : L;
+    const secoes=[{ titulo:`Resumo por funcionário${F?` (só ${FN[F]})`:''} — ${quem.length}`, cols:[['Funcionário',150,'l'],['Dias',26,'r'],['Horas trab.',46,'r'],['Extras',40,'r'],['A menos',42,'r'],[banco?'Banco':'Saldo',44,'r'],['Faltas',32,'r'],['Atrasos',34,'r'],['Bat. falt.',36,'r'],['CLT',0,'r']],
+      rows:quem.map(x=>[x.n+(x.apr?' (aprendiz)':''), x.dias, ptH(x.trab), x.ext?'+'+ptH(x.ext):'-', x.menos?ptH(x.menos):'-', sal(x.saldo), x.faltas.length||'-', x.atrasos||'-', x.batFalt||'-', x.nclt||'-']) }];
+    for(const x of quem){ const ds=x.det.filter(d=>d.oc.length).sort((a,b)=>a.dia.localeCompare(b.dia)); if(!ds.length) continue;
+      secoes.push({ titulo:`${x.n} — ${[x.faltas.length?`${x.faltas.length} falta(s)`:'', x.menos?`${ptH(x.menos)} a menos`:'', x.ext?`+${ptH(x.ext)} extras`:'', `${banco?'banco':'saldo'} ${sal(x.saldo)}`].filter(Boolean).join(' · ')}`,
+        cols:[['Dia',62,'l'],['Batidas',140,'l'],['Trabalhou',48,'r'],['Saldo',44,'r'],['Ocorrências',0,'l']],
+        rows:ds.map(d=>[new Date(d.dia+'T12:00:00Z').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',timeZone:'UTC'}).replace('.',''), d.v.length?d.v.map(ptHm).join(' '):'sem batida', d.trab?ptH(d.trab):'', d.saldo==null?'':sal(d.saldo), d.oc.join('; ')]) }); }
+    pdfRelatorio({ arquivo:`ponto-${banco?'banco':'mes'}-${ini}-a-${fim}`, titulo:`${banco?'Banco de horas':'Ponto do mês'} — ${per}`, sub:`Gerado em ${fD(ptAgoraBR().dia)} · até ${PT.tol} min no dia não conta (CLT)`,
+      kpis:[['Horas extras',ptH(tot('ext')),`${L.filter(x=>x.ext>0).length} pessoas`],['Horas a menos',ptH(tot('menos')),`${L.filter(x=>x.menos>0).length} pessoas`],['Faltas',String(tot(x=>x.faltas.length)),'pela escala'],['Batidas faltando',String(tot('batFalt')),'dias incompletos']],
+      secoes });
+  });
   app.querySelectorAll('tr.pm-l').forEach(tr=>tr.onclick=()=>{ const d=app.querySelector(`[data-pmd="${tr.dataset.pmi}"]`); d.classList.toggle('hide'); tr.querySelector('.small.muted').textContent=d.classList.contains('hide')?'▸ ver dia a dia':'▾ fechar'; });
   const busca=()=>{ const t=ptNorm(S.ptBusca||''); app.querySelectorAll('tr.pm-l').forEach(tr=>{ const ok=!t||t.split(' ').every(w=>ptNorm(tr.dataset.ptnome).includes(w)); tr.style.display=ok?'':'none'; if(!ok) app.querySelector(`[data-pmd="${tr.dataset.pmi}"]`).classList.add('hide'); }); };
   $('#ptBuscaM')?.addEventListener('input',e=>{ S.ptBusca=e.target.value; busca(); }); busca();
 }
-function ligarMes(){ $('#ptMesSel')?.addEventListener('change',e=>{ S.ptMes=e.target.value; render(); }); }
+function ligarMes(){ $('#ptMesSel')?.addEventListener('change',e=>{ S.ptMes=e.target.value; render(); });
+  document.querySelectorAll('[data-ptper]').forEach(b=>b.onclick=()=>{ if(S.ptPer===b.dataset.ptper) return; S.ptPer=b.dataset.ptper; S.ptMes=null; render(); }); }

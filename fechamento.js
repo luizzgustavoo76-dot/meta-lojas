@@ -172,7 +172,7 @@ async function gerarPdfRelatorio(R){
   const W=595.28, H=841.89, M=32, cinza=rgb(.33,.33,.33), linha=rgb(.8,.8,.8), preto=rgb(.07,.07,.07), verm=rgb(.84,.12,.15);
   let png=null; try{ png=await pdf.embedPng(await (await fetch('logo.png')).arrayBuffer()); }catch(_){ }
   let pg, y;
-  const safe=(t,f)=>{ let o=''; for(const ch of String(t??'').replace(/≈/g,'~').replace(/→/g,'->').replace(/[▲]/g,'+').replace(/[▼]/g,'-').replace(/[   ]/g,' ')){ try{ f.widthOfTextAtSize(ch,10); o+=ch; }catch(_){ o+=''; } } return o; };
+  const safe=(t,f)=>{ let o=''; for(const ch of String(t??'').replace(/[−–]/g,'-').replace(/≈/g,'~').replace(/→/g,'->').replace(/[▲]/g,'+').replace(/[▼]/g,'-').replace(/[   ]/g,' ')){ try{ f.widthOfTextAtSize(ch,10); o+=ch; }catch(_){ o+=''; } } return o; };
   const fit=(t,f,z,w)=>{ t=safe(t,f); if(f.widthOfTextAtSize(t,z)<=w) return t; while(t.length>1 && f.widthOfTextAtSize(t+'…',z)>w) t=t.slice(0,-1); return t+'…'; };
   const txt=(t,x,yy,{f=R0,z=10,c=preto,w=null,dir='l'}={})=>{ const s=w? fit(t,f,z,w) : safe(t,f); const tw=f.widthOfTextAtSize(s,z); pg.drawText(s,{x:dir==='r'?x-tw:x, y:yy, size:z, font:f, color:c}); };
   const hl=(yy,x1=M,x2=W-M,t=.6,c=linha)=>pg.drawLine({start:{x:x1,y:yy},end:{x:x2,y:yy},thickness:t,color:c});
