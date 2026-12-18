@@ -2,7 +2,9 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" id="vp" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>/* zoom de pinça liberado; no iPhone o maximum-scale só evita o zoom automático ao tocar em campos (a pinça continua funcionando) */
+if(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)) document.getElementById('vp').setAttribute('content','width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover');</script>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#161514">
 <link rel="manifest" href="manifest.webmanifest">
@@ -49,6 +51,8 @@
 <script src="perdas2.js?v=202612181833"></script>
 <script src="busca.js?v=202612181833"></script>
 <script src="melhorias.js?v=202612181833"></script>
+<script src="copia.js?v=202612181833"></script>
+<script src="resumo.js?v=202612181833"></script>
 <script src="app.js?v=202612181833"></script>
 </body>
 </html>

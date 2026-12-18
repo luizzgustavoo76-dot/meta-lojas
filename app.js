@@ -985,6 +985,8 @@ async function renderAdmin(box){
   box.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>formUsuario(us.find(u=>u.id===b.dataset.ed)));
   box.querySelectorAll('[data-admcx]').forEach(h=>h.onclick=()=>{ S.admAberto = S.admAberto===h.dataset.admcx ? null : h.dataset.admcx; atualizarCabecasAdm(box); desenharCascataAdm(); });
   cardRankingEncarregados(box, us);
+  cardResumoPerdas(box, us).catch(()=>{});
+  cardCopiaSeguranca(box).catch(()=>{});
   desenharCascataAdm();
 }
 function atualizarCabecasAdm(box){ for(const k of ['lancar','metas']){ const on=S.admAberto===k; const c=$('#admCx_'+k); if(c) c.classList.toggle('hide',!on); const b=box.querySelector(`[data-admseta="${k}"]`); if(b){ b.textContent=on?'Fechar ▾':'Abrir ▸'; b.classList.toggle('p',!on); } const card=c?.closest('.adm-cx'); if(card) card.style.borderColor=on?'var(--dark)':'var(--line)'; } }
@@ -1214,7 +1216,6 @@ function montarCabecalho(){
   $('#bAtualizar').onclick=()=>atualizarDados(true);
 }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && S.sb && S.user){ try{ S.sb.auth.startAutoRefresh?.(); tokenValido(false).catch(()=>{}); }catch(_){} } });
-['gesturestart','gesturechange','gestureend'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false})); // iPhone: bloqueia o zoom de pinça
 function route(){
   const h=(location.hash||'#painel').slice(1); const v=[...(S.gerente?VIEWS_G:VIEWS_E).map(x=>x[0]),'conta', ...(S.gerente?['balancos','fechamento']:[])];
   const antes=S.view; if(S.gerente && (h==='lancar'||h==='metas')){ S.admAberto=h; S._admRolar=true; S.view='conta'; history.replaceState(null,'','#conta'); } else S.view=v.includes(h)?h:(S.gerente?'painel':'hoje');

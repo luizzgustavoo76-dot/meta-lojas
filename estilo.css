@@ -307,8 +307,8 @@ div.setor-det{margin:6px 0 12px;background:#f6f4ef;border-radius:12px}
   .cm-r>span.small span{font-size:11px}
 }
 
-/* celular: sem zoom de toque duplo (o zoom ao tocar em campos é travado pelo maximum-scale do index.html) */
-html,body{touch-action:pan-x pan-y}
+/* celular: zoom de pinça liberado; sem zoom de toque duplo (manipulation). O zoom ao tocar em campos é evitado pelo maximum-scale no iPhone e pela fonte de 16px */
+html,body{touch-action:manipulation}
 /* calendário "Dados até" */
 .cut-cal{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2);font-weight:600}
 .cut-cal input[type=date]{border:1px solid var(--line);border-radius:9px;padding:7px 8px;background:#fff;font:inherit;font-weight:600;color:var(--ink);min-width:0;flex:1}
