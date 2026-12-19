@@ -148,6 +148,7 @@ function renderPainel(app, doc){
     ${S.gerente?'<a class="btn p" href="#lancar">＋ Lançar vendas</a>':''}
   </div>
   ${bannerFechamento(doc)}
+  ${resumoOntemHtml()}
   ${metaWarn?`<div class="note" style="margin-bottom:12px">A soma das metas diárias (${brl0(loja.metaDiasSum)}) é diferente da meta do mês (${brl0(loja.metaMes)}). Ajuste em <a href="#metas">Metas do mês</a>.</div>`:''}
   <div class="grid kpis">
     <div class="kpi hero"><div class="l">% da meta até a data</div><div class="v">${pct(loja.pAte)}</div><div class="d">${STXT[status(loja.pAte)]} · ${loja.real>=loja.metaAte?'+':''}${brl0(loja.real-loja.metaAte)} vs. meta</div></div>
@@ -197,7 +198,7 @@ function renderPainel(app, doc){
   </div>
 
   `;
-  bindCutoff();
+  bindCutoff(); bindResumoOntem(app, doc);
   app.querySelectorAll('.dtable tr[data-s], .mcards [data-s]').forEach(el=>el.onclick=e=>{ if(e.target.closest('[data-abrir-setor]')) return; abrirSetorNoPainel(el, doc); });
   app.querySelectorAll('.rk-l[data-s]').forEach(el=>el.onclick=()=>{ const alvo=app.querySelector(`.dtable tr[data-s="${el.dataset.s}"]`); if(alvo && alvo.offsetParent){ alvo.scrollIntoView({block:'center'}); abrirSetorNoPainel(alvo, doc, true); } else { const c=app.querySelector(`.mcards [data-s="${el.dataset.s}"]`); if(c){ c.scrollIntoView({block:'center'}); abrirSetorNoPainel(c, doc, true); } } });
   app.querySelectorAll('th.sort').forEach(th=>th.onclick=()=>{ const k=th.dataset.k; if(S.sortKey===k) S.sortDir=-(S.sortDir||-1); else {S.sortKey=k;S.sortDir=k==='nome'?1:-1;} render(); });

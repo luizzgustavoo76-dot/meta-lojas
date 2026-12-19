@@ -481,3 +481,14 @@ tr.cx-fut td,.cm-r.cx-fut{background:#f7f6f2} tr.cx-fut td{color:var(--muted)}
 .pt-tab td,.pt-tab th{white-space:nowrap} .pt-tab td:first-child{white-space:normal;min-width:170px} .pt-tab td .pp-v{white-space:nowrap}
 .pt-tab td:first-child,.pt-tab th:first-child{position:sticky;left:0;background:var(--card,#fff);z-index:1} @media(max-width:700px){.pt-tab td:first-child{min-width:130px;max-width:150px}}
 .pm-tab td,.pm-tab th{padding-left:6px;padding-right:6px} @media(max-width:700px){.pm-tab{font-size:13px}.pm-tab td:first-child{min-width:120px}}
+
+/* Resumo de ontem (Painel) */
+.rs-ontem{margin-bottom:12px;border-left:4px solid var(--accent,#2a78d6)}
+.rs-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:10px}
+.rs-g .l{font-size:12px;color:var(--ink2);text-transform:uppercase;letter-spacing:.4px;font-weight:600}
+.rs-g .v{font-family:'Barlow Condensed','Barlow',sans-serif;font-variant-numeric:tabular-nums;font-size:26px;font-weight:700;line-height:1.15}
+.rs-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.rs-set{border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer;background:#fff}
+.rs-set:hover,.rs-set:focus{border-color:#b9b4aa;outline:none}
+.rs-set .t{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px}
+@media(max-width:720px){.rs-g{grid-template-columns:1fr;gap:10px}.rs-g .v{font-size:24px}.rs-lista{grid-template-columns:1fr}}
