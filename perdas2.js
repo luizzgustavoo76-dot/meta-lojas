@@ -7,16 +7,17 @@
    - plano de ação por produto */
 
 /* ---------- acumulado do mês ---------- */
-function somarPerdas(base, dia){
+function somarPerdas(base, dia, sinal=1){ // sinal −1 tira (troca de um dia antigo pelo novo nos acumulados seguintes — analise.js)
   const secs=JSON.parse(JSON.stringify(base.secoes||[]));
   const onde=new Map(); secs.forEach(s=>s.itens.forEach(i=>onde.set(String(i.c),i)));
   for(const ns of (dia.secoes||[])){
     let sec=secs.find(s=>String(s.codigo)===String(ns.codigo) && s.nome===ns.nome);
     for(const it of ns.itens){ const x=onde.get(String(it.c));
-      if(x){ x.e=round2((+x.e||0)+(+it.e||0)); x.v=round2((+x.v||0)+(+it.v||0)); x.q=round2((+x.q||0)+(+it.q||0)); x.val=round2((+x.val||0)+(+it.val||0));
-        x.s=it.s; x.cu=x.q? round2(x.val/x.q*100)/100 : it.cu; x.pc=x.e? Math.round(x.q/x.e*10000)/100 : x.pc; if(it.d) x.d=it.d; }
-      else { if(!sec){ sec={codigo:ns.codigo, nome:ns.nome, itens:[]}; secs.push(sec); } const n={...it}; sec.itens.push(n); onde.set(String(it.c),n); } } }
-  return {...base, secoes:secs, emitido:dia.emitido||base.emitido, somado:true};
+      if(x){ x.e=round2((+x.e||0)+sinal*(+it.e||0)); x.v=round2((+x.v||0)+sinal*(+it.v||0)); x.q=round2((+x.q||0)+sinal*(+it.q||0)); x.val=round2((+x.val||0)+sinal*(+it.val||0));
+        if(sinal>0){ x.s=it.s; if(it.d) x.d=it.d; } x.cu=x.q? round2(x.val/x.q*100)/100 : (sinal>0?it.cu:x.cu); x.pc=x.e? Math.round(x.q/x.e*10000)/100 : x.pc; }
+      else { if(!sec){ sec={codigo:ns.codigo, nome:ns.nome, itens:[]}; secs.push(sec); } const n=sinal>0?{...it}:{...it, e:-(+it.e||0), v:-(+it.v||0), q:-(+it.q||0), val:-(+it.val||0)}; sec.itens.push(n); onde.set(String(it.c),n); } } }
+  if(sinal<0) for(const s of secs) s.itens=s.itens.filter(i=>[i.e,i.v,i.q,i.val].some(n=>Math.abs(+n||0)>0.004));
+  return {...base, secoes:sinal<0?secs.filter(s=>s.itens.length):secs, emitido:sinal>0?(dia.emitido||base.emitido):base.emitido, somado:true};
 }
 async function acumularPerdasDia(rows, dia){
   const ini=dia.slice(0,8)+'01'; if(dia===ini) return 0;
@@ -30,7 +31,7 @@ async function acumularPerdasDia(rows, dia){
   const out=base.map(b=>{ const d=porS[b.setor_id]; return { setor_id:b.setor_id, periodo_inicio:ini, periodo_fim:dia, arquivo_nome:'acumulado do mês',
     valor:round2((+b.valor||0)+(d?+d.valor||0:0)), dados: d? somarPerdas(b.dados||{}, d.dados||{}) : {...(b.dados||{}), somado:true} }; });
   for(const d of rows) if(!base.some(b=>b.setor_id===d.setor_id)) out.push({ ...d, periodo_inicio:ini, periodo_fim:dia, arquivo_nome:'acumulado do mês', dados:{...d.dados, somado:true} });
-  await q(S.sb.from('analise_perdas').upsert(out, {onConflict:'setor_id,periodo_inicio,periodo_fim'}));
+  await gravarAcumulado('analise_perdas', out); // corrige também os acumulados dos dias seguintes (sem soma dupla)
   return out.length;
 }
 

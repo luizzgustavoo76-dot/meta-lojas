@@ -127,12 +127,13 @@ async function cardTrocasDia(box, sid){
       <div class="small muted" style="margin-top:4px">${ls.length} produto(s)${ls.length>top.length?` · mostrando os ${top.length} maiores`:''}${top[0]&&x.v?` · <b>${esc(cap1(top[0].d))}</b> foi ${pctBR(top[0].tc/x.v,0)} das trocas ${x.tipo==='junto'?'desses dias':'do dia'}`:''}</div>`:'<div class="small muted" style="margin-top:4px">Nenhum produto trocado nesse dia.</div>'}`;
   });
 }
-function somarTrocas(base, dia){
-  const its=JSON.parse(JSON.stringify(base.itens||[])), m=new Map(its.map(i=>[String(i.c),i]));
+function somarTrocas(base, dia, sinal=1){ // sinal −1 tira (troca de um dia antigo pelo novo nos acumulados seguintes — analise.js)
+  let its=JSON.parse(JSON.stringify(base.itens||[])); const m=new Map(its.map(i=>[String(i.c),i]));
   for(const it of (dia.itens||[])){ const x=m.get(String(it.c));
-    if(x){ x.q=round2((+x.q||0)+(+it.q||0)); x.tc=round2((+x.tc||0)+(+it.tc||0)); x.tv=round2((+x.tv||0)+(+it.tv||0)); x.cu=x.q? Math.round(x.tc/x.q*10000)/10000 : x.cu; if(it.d) x.d=it.d; }
-    else { const n={...it}; its.push(n); m.set(String(it.c),n); } }
-  return {...base, itens:its, emitido:dia.emitido||base.emitido, somado:true};
+    if(x){ x.q=round2((+x.q||0)+sinal*(+it.q||0)); x.tc=round2((+x.tc||0)+sinal*(+it.tc||0)); x.tv=round2((+x.tv||0)+sinal*(+it.tv||0)); x.cu=x.q? Math.round(x.tc/x.q*10000)/10000 : x.cu; if(sinal>0 && it.d) x.d=it.d; }
+    else { const n=sinal>0?{...it}:{...it, q:-(+it.q||0), tc:-(+it.tc||0), tv:-(+it.tv||0)}; its.push(n); m.set(String(it.c),n); } }
+  if(sinal<0) its=its.filter(i=>[i.q,i.tc,i.tv].some(n=>Math.abs(+n||0)>0.004));
+  return {...base, itens:its, emitido:sinal>0?(dia.emitido||base.emitido):base.emitido, somado:true};
 }
 // soma o relatório (de um dia ou de alguns dias seguidos) no acumulado do mês: 01 até o último dia
 async function acumularTrocasDia(rows, dia, iniPer){
@@ -146,6 +147,6 @@ async function acumularTrocasDia(rows, dia, iniPer){
   const out=base.map(b=>{ const d=porS[b.setor_id]; return { setor_id:b.setor_id, periodo_inicio:ini, periodo_fim:dia, arquivo_nome:'acumulado do mês',
     custo:round2((+b.custo||0)+(d?+d.custo||0:0)), venda:round2((+b.venda||0)+(d?+d.venda||0:0)), dados: d? somarTrocas(b.dados||{}, d.dados||{}) : {...(b.dados||{}), somado:true} }; });
   for(const d of rows) if(!base.some(b=>b.setor_id===d.setor_id)) out.push({ ...d, periodo_inicio:ini, periodo_fim:dia, arquivo_nome:'acumulado do mês', dados:{...d.dados, somado:true} });
-  await q(S.sb.from('analise_trocas').upsert(out, {onConflict:'setor_id,periodo_inicio,periodo_fim'}));
+  await gravarAcumulado('analise_trocas', out); // corrige também os acumulados dos dias seguintes (sem soma dupla)
   return out.length;
 }

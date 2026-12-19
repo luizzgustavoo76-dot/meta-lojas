@@ -74,7 +74,7 @@ async function importarRelatorioPerdas(f, setorAtual){
       const rows=Object.entries(por).map(([id,gs])=>({ setor_id:id, periodo_inicio:r.periodo.ini, periodo_fim:r.periodo.fim, arquivo_nome:f.name,
         valor:round2(gs.reduce((a,g)=>a+totG(g),0)),
         dados:{ emitido:r.emitido, filial:r.filial, secoes:gs.map(g=>({codigo:g.sec.codigo, nome:g.sec.nome, itens:g.itens})) } }));
-      await q(S.sb.from('analise_perdas').upsert(rows, {onConflict:'setor_id,periodo_inicio,periodo_fim'}));
+      await gravarAcumulado('analise_perdas', rows);
       let msg=`Perdas salvas ✔ — ${rows.map(x=>nomeSetor(x.setor_id)).join(', ')}`;
       if(r.periodo.ini===r.periodo.fim){ try{ const n=await acumularPerdasDia(rows, r.periodo.fim); if(n>0) msg+=` · acumulado do mês até ${fD(r.periodo.fim)} atualizado`; }catch(_){ } }
       if(acertar){
@@ -314,7 +314,7 @@ async function importarRelatorioTrocas(f){
     try{
       const rows=Object.entries(por).map(([id,its])=>({ setor_id:id, periodo_inicio:r.periodo.ini, periodo_fim:r.periodo.fim, arquivo_nome:f.name,
         custo:round2(its.reduce((a,i)=>a+i.tc,0)), venda:round2(its.reduce((a,i)=>a+i.tv,0)), dados:{ emitido:r.emitido, origem:r.origem, destino:r.destino, itens:its } }));
-      await q(S.sb.from('analise_trocas').upsert(rows, {onConflict:'setor_id,periodo_inicio,periodo_fim'}));
+      await gravarAcumulado('analise_trocas', rows);
       let msg=`Trocas salvas ✔ — ${rows.map(x=>nomeSetor(x.setor_id)).join(', ')}`;
       if(r.periodo.ini>r.periodo.fim.slice(0,8)+'01'){ try{ const n=await acumularTrocasDia(rows, r.periodo.fim, r.periodo.ini); if(n>0) msg+=` · acumulado do mês até ${fD(r.periodo.fim)} atualizado`; else if(n===-2) msg+=` · ⚠ não entrou no acumulado do mês: falta o relatório de trocas até ${fD(diaAnt(r.periodo.ini))}`; }catch(_){ } }
       S._alertas=null; closeModal(); toast(msg, 5000);

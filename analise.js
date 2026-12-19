@@ -307,6 +307,7 @@ async function importarRelatorioVendas(f, setorAtual, opts={}){
     <div class="tw" id="rvTab" style="max-height:340px;overflow:auto"><table><thead><tr><th>Departamento</th><th class="n">Produtos</th><th class="n">Venda</th><th>Setor do site</th></tr></thead><tbody>
       ${r.departamentos.map((d,i)=>`<tr class="${r._dividido&&sug(d)?'rv-ok':''}"><td><b>${d.codigo}</b> ${esc(cap1(d.nome))}${d._parte?` <span class="pp-promo">${d._parte}%</span>`:''}${d._setor!==undefined?` <span class="muted">→ ${esc(d._setor?nomeSetor(d._setor):'?')}</span>`:''}</td><td class="n">${d.produtos.length}</td><td class="n">${brl0(d.produtos.reduce((a,p)=>a+p.v,0))}</td><td><select data-i="${i}" style="border:1px solid var(--line);border-radius:8px;padding:4px 6px">${opcoesSetor(sug(d))}</select></td></tr>`).join('')}
     </tbody></table></div>
+    <div id="rvJa" class="hide" style="margin-top:10px"></div>
     <div id="rvResumo" class="small" style="margin-top:10px"></div>
     ${opts.lancar?`<p class="small muted" style="margin:8px 0 0">📊 A Análise de vendas atualiza junto${umDia?' (o dia é somado no acumulado do mês)':''}.</p>`:''}
     <div id="rvErr" class="note err small hide" style="margin-top:8px"></div>
@@ -322,6 +323,22 @@ async function importarRelatorioVendas(f, setorAtual, opts={}){
   setinhasProdutos(m,'select[data-i]', sl=>r.departamentos[+sl.dataset.i].produtos);
   m.querySelectorAll('select[data-i]').forEach(s=>s.onchange=resumo); resumo();
   const tab=$('#rvTab',m), tg=$('#rvTodos',m); const aplicaFiltro=()=>{ const so=r._dividido && !(tg&&tg.checked); tab.classList.toggle('so-pend',so); if(so && !tab.querySelector('tr:not(.rv-ok) select')) tab.style.display='none'; else tab.style.display=''; }; if(tg) tg.onchange=aplicaFiltro; aplicaFiltro();
+  // o dia (ou o acumulado 01..dia) já entrou no acumulado do mês? avisa e deixa claro que vai TROCAR, não somar
+  const btnTxt=()=>opts.lancar?'Continuar → passo 2 (lançar)':'Salvar análise';
+  const avisoJa=async()=>{ const fim=$('#rvFim',m).value, box=$('#rvJa',m); if(!fim || !box) return;
+    const ja=await infoJaImportado(tabRel, r.periodo.ini, fim); if(!box.isConnected || $('#rvFim',m).value!==fim) return;
+    if(!ja){ box.classList.add('hide'); box.innerHTML=''; $('#mY',m).textContent=btnTxt(); return; }
+    const novo=r.venda, dif=round2(novo-ja.antigo), igual=Math.abs(dif)<1;
+    const depois=ja.ultimo>fim?` e corrige os acumulados dos dias seguintes (até ${fD(ja.ultimo)})`:'';
+    const quem=ja.umDia?`o dia <b>${fD(fim)}</b>`:`o acumulado de <b>${fD(r.periodo.ini)} a ${fD(fim)}</b>`;
+    box.className='note small'; box.style.cssText='margin-top:10px;background:#fff6dc;border-color:#f0d58a';
+    box.innerHTML = ja.real
+      ? `⚠ Já existe o relatório acumulado de ${fD(fim.slice(0,8)+'01')} a ${fD(fim)}. Se ele foi tirado depois deste, o site mantém ele e este relatório do dia <b>não</b> é somado de novo.`
+      : `⚠ <b>${ja.umDia?`O dia ${fD(fim)} já entrou`:`O acumulado até ${fD(fim)} já existe`} no acumulado do mês</b> (${brl(ja.antigo)}).<br>`
+        + (igual ? `Este relatório tem o mesmo valor (${brl(novo)}): salvar de novo não muda nada — pode cancelar.`
+                 : `Ao salvar, o site <b>troca</b> ${quem} antigo por este relatório (${brl(novo)}, diferença de <b>${dif>0?'+':''}${brl(dif)}</b>)${depois}. Nada é somado duas vezes.`);
+    $('#mY',m).textContent = igual ? btnTxt() : (opts.lancar?'Substituir e continuar → passo 2':'Substituir e salvar'); };
+  $('#rvFim',m).addEventListener('change', avisoJa); avisoJa();
   $('#mN',m).onclick=()=>{ closeModal(); resolver(null); };
   $('#mY',m).onclick=async()=>{
     const err=t=>{ const e=$('#rvErr',m); e.textContent=t; e.classList.remove('hide'); };
@@ -348,7 +365,7 @@ async function importarRelatorioVendas(f, setorAtual, opts={}){
         venda:round2(deps.reduce((a,d)=>a+d.produtos.reduce((b,p)=>b+p.v,0),0)), dados:{ departamentos:deps, emitido:r.emitido, filial:r.filial } }));
       // relatório de um dia: soma no acumulado do mês (01 até o dia); se ainda não houver acumulado, guarda o próprio dia
       let somou=0; if(umDiaEsc){ try{ somou=await acumularDia(rows, r.periodo.fim, tabRel); }catch(e){ toast('Análise acumulada não atualizou: '+(e.message||e), 6000); } }
-      if(!somou) await q(S.sb.from(tabRel).upsert(rows, {onConflict:'setor_id,periodo_inicio,periodo_fim'}));
+      if(!somou) await gravarAcumulado(tabRel, rows);
       else toast(somou<0?`Análise de vendas: mantido o relatório do mês até ${fDate(r.periodo.fim)} (é mais novo)`:`Análise de vendas atualizada até ${fDate(r.periodo.fim)} ✔`, 4500);
       closeModal();
       S.anaSel=S.anaSel||{}; for(const x of rows) delete S.anaSel[x.setor_id];
@@ -483,17 +500,19 @@ function sensibilidade(ps){
 }
 
 /* Relatório de um dia só: soma no acumulado do mês que já existe (01 até o dia anterior) e grava 01 até o dia.
-   Quantidade e venda somam; margem = média ponderada pela venda; custo/margem-alvo ficam do dia mais recente. */
-function somarDados(base, dia){
+   Quantidade e venda somam; margem = média ponderada pela venda; custo/margem-alvo ficam do dia mais recente.
+   sinal −1 tira (usado para trocar um dia/acumulado antigo pelo novo nos acumulados seguintes). */
+function somarDados(base, dia, sinal=1){
   const deps=JSON.parse(JSON.stringify(base.departamentos||[])); const onde=new Map();
   deps.forEach(d=>d.produtos.forEach(p=>onde.set(String(p.c),p)));
   for(const nd of (dia.departamentos||[])){
     let dep=deps.find(d=>d.codigo===nd.codigo && d.nome===nd.nome);
     for(const p of nd.produtos){ const x=onde.get(String(p.c));
-      if(x){ const v1=+x.v||0, v2=+p.v||0; const m=(x.m!=null&&p.m!=null&&(v1+v2))? (x.m*v1+p.m*v2)/(v1+v2) : (p.m??x.m);
-        x.q=round2((+x.q||0)+(+p.q||0)); x.v=round2(v1+v2); x.m=m==null?null:Math.round(m*100)/100; x.mt=p.mt??x.mt; x.z=p.z; if(p.d) x.d=p.d; }
-      else { if(!dep){ dep={codigo:nd.codigo, nome:nd.nome, produtos:[]}; deps.push(dep); } const np={...p}; dep.produtos.push(np); onde.set(String(p.c),np); } } }
-  return { ...base, departamentos:deps, emitido:dia.emitido||base.emitido };
+      if(x){ const v1=+x.v||0, v2=sinal*(+p.v||0), vt=v1+v2; const m=(x.m!=null&&p.m!=null&&Math.abs(vt)>0.004)? (x.m*v1+p.m*v2)/vt : (sinal>0?(p.m??x.m):x.m);
+        x.q=round2((+x.q||0)+sinal*(+p.q||0)); x.v=round2(vt); x.m=m==null?null:Math.round(m*100)/100; if(sinal>0){ x.mt=p.mt??x.mt; x.z=p.z; if(p.d) x.d=p.d; } }
+      else { if(!dep){ dep={codigo:nd.codigo, nome:nd.nome, produtos:[]}; deps.push(dep); } const np={...p, q:sinal*(+p.q||0), v:sinal*(+p.v||0)}; dep.produtos.push(np); onde.set(String(p.c),np); } } }
+  if(sinal<0) for(const d of deps) d.produtos=d.produtos.filter(p=>Math.abs(+p.q||0)>0.0005 || Math.abs(+p.v||0)>0.004);
+  return { ...base, departamentos:sinal<0?deps.filter(d=>d.produtos.length):deps, emitido:sinal>0?(dia.emitido||base.emitido):base.emitido };
 }
 async function acumularDia(rows, dia, tabela='analise_vendas'){
   const ini=dia.slice(0,8)+'01'; if(dia===ini) return 0;
@@ -508,8 +527,63 @@ async function acumularDia(rows, dia, tabela='analise_vendas'){
   const out=base.map(b=>{ const d=porS[b.setor_id]; return { relatorio_id:b.relatorio_id, setor_id:b.setor_id, periodo_inicio:ini, periodo_fim:dia,
     venda:round2((+b.venda||0)+(d?+d.venda||0:0)), dados: {...(d? somarDados(b.dados||{}, d.dados||{}) : b.dados), somado:true} }; });
   for(const d of rows) if(!base.some(b=>b.setor_id===d.setor_id)) out.push({ ...d, dados:{...d.dados, somado:true}, periodo_inicio:ini, periodo_fim:dia }); // setor que não tinha acumulado
-  await q(S.sb.from(tabela).upsert(out, {onConflict:'setor_id,periodo_inicio,periodo_fim'}));
+  await gravarAcumulado(tabela, out);
   S.anaSel={}; return out.length;
+}
+
+/* ===================== Sem soma dupla nos acumulados do mês =====================
+   O acumulado 01..X de cada dia é o acumulado da véspera + o relatório do dia. Quando um dia (ou um acumulado)
+   que já entrou é importado de novo, o site TROCA o antigo pelo novo: grava 01..dia e corrige os acumulados
+   seguintes do mês (01..X, X > dia) com X − antigo + novo, até o primeiro relatório de verdade (não somado)
+   de cada setor. Assim nada é somado duas vezes e os dias seguintes não ficam desatualizados. */
+const ACUM_CFG = {
+  analise_vendas:  { num:['venda'],         somar:(a,b,s)=>somarDados(a,b,s) },
+  analise_bandeja: { num:['venda'],         somar:(a,b,s)=>somarDados(a,b,s) },
+  analise_perdas:  { num:['valor'],         somar:(a,b,s)=>somarPerdas(a,b,s) },
+  analise_trocas:  { num:['custo','venda'], somar:(a,b,s)=>somarTrocas(a,b,s) },
+};
+function diaAntIso(d){ return isoOf(new Date(new Date(d+'T12:00:00').getTime()-864e5)); }
+/* grava as linhas (upsert) e, se forem um acumulado do mês (01..dia), corrige os acumulados seguintes. Devolve quantos dias seguintes foram corrigidos. */
+async function gravarAcumulado(tabela, rows){
+  if(!rows.length) return 0;
+  const cfg=ACUM_CFG[tabela], r0=rows[0], ini=r0.periodo_inicio, dia=r0.periodo_fim;
+  const acum = cfg && ini.endsWith('-01') && ini.slice(0,7)===dia.slice(0,7) && rows.every(x=>x.periodo_inicio===ini && x.periodo_fim===dia);
+  let antigos=[];
+  if(acum){ try{ antigos=await q(S.sb.from(tabela).select(['setor_id',...cfg.num,'dados'].join(',')).eq('periodo_inicio',ini).eq('periodo_fim',dia).in('setor_id',rows.map(x=>x.setor_id))); }catch(_){ antigos=[]; } }
+  await q(S.sb.from(tabela).upsert(rows, {onConflict:'setor_id,periodo_inicio,periodo_fim'}));
+  if(!acum || !antigos.length || dia>=fimDoMes(dia.slice(0,7))) return 0;
+  try{ const n=await propagarAcumulado(tabela, ini, dia, antigos, rows); if(n>0) toast(`Acumulados corrigidos até o fim do mês (${n} dia${n>1?'s':''} depois de ${fD(dia)}) — o dia antigo foi trocado pelo novo, sem somar duas vezes ✔`, 6000); return n; }
+  catch(e){ toast('⚠ Os acumulados dos dias seguintes não foram corrigidos: '+(e.message||e)+'. Importe de novo.', 9000); return 0; }
+}
+async function propagarAcumulado(tabela, ini, dia, antigos, novos){
+  const cfg=ACUM_CFG[tabela]; const velho=new Map(antigos.map(x=>[x.setor_id,x])), novo=new Map(novos.map(x=>[x.setor_id,x]));
+  const mudou=(o,n)=>cfg.num.some(c=>Math.abs((+o[c]||0)-(+n[c]||0))>0.004) || JSON.stringify(o.dados?.departamentos||o.dados?.secoes||o.dados?.itens||null)!==JSON.stringify(n.dados?.departamentos||n.dados?.secoes||n.dados?.itens||null);
+  let ativos=[...novo.keys()].filter(id=>velho.has(id) && mudou(velho.get(id), novo.get(id)));
+  if(!ativos.length) return 0;
+  const ds=[...new Set((await q(S.sb.from(tabela).select('periodo_fim').eq('periodo_inicio',ini).gt('periodo_fim',dia).lte('periodo_fim',fimDoMes(ini.slice(0,7))).in('setor_id',ativos))).map(x=>x.periodo_fim))].sort();
+  let n=0;
+  for(const d of ds){ if(!ativos.length) break;
+    const xs=await q(S.sb.from(tabela).select(['setor_id',...cfg.num,'dados'].join(',')).eq('periodo_inicio',ini).eq('periodo_fim',d).in('setor_id',ativos));
+    const out=[];
+    for(const x of xs){
+      if(x.dados?.somado!==true){ ativos=ativos.filter(id=>id!==x.setor_id); continue; } // relatório de verdade desse período: ele vale, e os seguintes já foram somados em cima dele
+      const o=velho.get(x.setor_id), nv=novo.get(x.setor_id);
+      const dd=cfg.somar(cfg.somar(x.dados||{}, o.dados||{}, -1), nv.dados||{}, 1);
+      const row={ setor_id:x.setor_id, periodo_inicio:ini, periodo_fim:d, dados:{...dd, emitido:x.dados?.emitido??dd.emitido, somado:true} };
+      for(const c of cfg.num) row[c]=round2((+x[c]||0)-(+o[c]||0)+(+nv[c]||0));
+      out.push(row); }
+    if(out.length){ await q(S.sb.from(tabela).upsert(out, {onConflict:'setor_id,periodo_inicio,periodo_fim'})); n++; } }
+  return n;
+}
+/* aviso na tela de importação: o dia (ou o acumulado 01..dia) já entrou no acumulado do mês? */
+async function infoJaImportado(tabela, ini, fim){
+  const mIni=fim.slice(0,8)+'01'; const umDia=ini===fim; if(!umDia && ini!==mIni) return null;
+  let xs=[]; try{ xs=await q(S.sb.from(tabela).select('setor_id,venda,periodo_fim,somado:dados->>somado').eq('periodo_inicio',mIni).gte('periodo_fim',fim===mIni?fim:diaAntIso(fim)).lte('periodo_fim',fimDoMes(fim.slice(0,7)))); }catch(_){ return null; }
+  const naD=xs.filter(x=>x.periodo_fim===fim); if(!naD.length) return null;
+  const soma=l=>round2(l.reduce((a,x)=>a+(+x.venda||0),0));
+  const ultimo=xs.reduce((a,x)=>x.periodo_fim>a?x.periodo_fim:a, fim);
+  const antigo = umDia && fim!==mIni ? round2(soma(naD)-soma(xs.filter(x=>x.periodo_fim===diaAntIso(fim)))) : soma(naD);
+  return { umDia, ultimo, antigo, real: umDia && fim!==mIni && naD.every(x=>x.somado!=='true') };
 }
 
 /* ===================== Ruptura de produto =====================
