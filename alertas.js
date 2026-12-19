@@ -1,7 +1,7 @@
 /* Alertas de perdas e trocas — calculados a partir do que já está no banco.
    Gerente: todos os setores. Encarregado: só os setores dele (o banco já filtra). */
 
-const LIMITES_PADRAO = { tetoAmarelo:80, perdaSubiu:20, prodSaida:30, prodSaidaMin:50, prodConc:15, trocaPctVenda:1, trocaSubiu:20, trocaProdMin:100 };
+const LIMITES_PADRAO = { tetoAmarelo:80, perdaSubiu:20, prodSaida:30, prodSaidaMin:50, prodConc:15, trocaPctVenda:1, trocaSubiu:20, trocaProdMin:100, foraNormal:20, foraNormalAlto:50, foraNormalMin:100, foraNormalTrocaMin:50 };
 const LIMITES_TXT = {
   tetoAmarelo:['Perda: aviso amarelo quando passar de (% do teto)','%'],
   perdaSubiu:['Perda subiu contra o ano passado mais de','%'],
@@ -11,6 +11,10 @@ const LIMITES_TXT = {
   trocaPctVenda:['Trocas passam de (% da venda do setor)','%'],
   trocaSubiu:['Trocas subiram contra o ano passado mais de','%'],
   trocaProdMin:['Produto com troca de pelo menos','R$'],
+  foraNormal:['Fora do normal: aviso amarelo quando passar a média do setor em','%'],
+  foraNormalAlto:['Fora do normal: aviso vermelho quando passar a média do setor em','%'],
+  foraNormalMin:['… e a perda passar do normal em pelo menos','R$'],
+  foraNormalTrocaMin:['… ou a troca do mês passar do normal em pelo menos','R$'],
 };
 async function carregarLimites(){
   if(S._limites) return S._limites;
@@ -93,6 +97,9 @@ async function calcularAlertas(forcar){
   for(const r of T){ const pr=P.find(x=>x.setor_id===r.setor_id); if(!pr) continue; const perd=new Map(pr.dados.secoes.flatMap(x=>x.itens).filter(i=>i.q>0).map(i=>[String(i.c),i]));
     const amb=r.dados.itens.filter(i=>perd.has(String(i.c))).map(i=>({d:i.d, t:i.tc, p:perd.get(String(i.c)).val})).sort((a,b)=>(b.t+b.p)-(a.t+a.p));
     if(amb.length) add('medio','troca',r.setor_id,`${nomeSetor(r.setor_id)}: ${amb.length} produto(s) com perda e troca ao mesmo tempo`,'vale olhar validade, armazenamento e pedido','trc', amb.slice(0,8).map(x=>`${cap1(x.d)} — perda ${brl0(x.p)} + troca ${brl0(x.t)}`)); }
+
+  // 5) perda e troca fora do normal do próprio setor (foranormal.js)
+  if(typeof alertasForaNormal==='function') for(const a of await alertasForaNormal(doc)) add(a.nivel,a.tipo,a.setor,a.titulo,a.detalhe,a.aba);
 
   al.sort((a,b)=>(a.nivel==='alto'?0:1)-(b.nivel==='alto'?0:1));
   S._alertas={t:Date.now(), mes:S.mes, lista:al};
