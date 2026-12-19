@@ -220,11 +220,11 @@ function conferirDia(A, dia, NOW, passado){
       }
       if(REF-prev>3*60) add('PERDA: NÃO VOLTOU / BATIDA FALTANDO',n,`última batida ${ptHm(ini)}, sem saída há mais de 3h do previsto`,{tipo:'perda'});
     }
-    // CLT: interjornada e dias seguidos
+    // CLT: interjornada e dias seguidos (7+ dias sem folga só conta de 16/12 em diante, a pedido do gerente: na 6x1 o rodízio do domingo emendava dias)
     const ontem=ptAddDia(dia,-1), bo=A.bat[pis][ontem];
     if(bo && bo.length){ const fim=Math.max(...bo), desc=(1440-fim)+v[0]; if(desc<11*60) add('INTERJORNADA < 11h',n,`saiu ontem ${ptHm(fim)} e entrou hoje ${ptHm(v[0])} — descanso de ${ptH(desc)}`,{tipo:'clt'}); }
     let seq=1, d=ontem; while(A.bat[pis][d]?.length){ seq++; d=ptAddDia(d,-1); }
-    P.seq=seq; if(seq>=7) add('7+ DIAS SEGUIDOS SEM FOLGA',n,`${seq}º dia seguido trabalhando`,{tipo:'clt'});
+    P.seq=seq; if(seq>=7 && dia>=PT.inicio5x2) add('7+ DIAS SEGUIDOS SEM FOLGA',n,`${seq}º dia seguido trabalhando`,{tipo:'clt'});
     if(ptEh5x2(dia)){ // 5x2: no máximo 5 dias seguidos e 2 folgas por semana (segunda a domingo); conta só a partir do início da 5x2
       let s5=1, d5=ontem; while(d5>=PT.inicio5x2 && A.bat[pis][d5]?.length){ s5++; d5=ptAddDia(d5,-1); }
       if(s5>=6 && seq<7) add('5x2: 6º DIA SEGUIDO',n,`${s5}º dia seguido trabalhando — na 5x2 o máximo é 5`,{tipo:'clt'});
