@@ -1,57 +1,66 @@
 /* ===================== Hoje (encarregado) · Fechamento do mês · Relatório em PDF ===================== */
 
-/* ---------- tela "Hoje" do encarregado ---------- */
+/* ---------- tela "Hoje" do encarregado (simples, pensada para o celular) ----------
+   Só três blocos por setor: Meta de hoje · Como estou · O que caiu.
+   Mostra apenas os setores do encarregado (meusSetoresIds); o banco também só devolve os setores dele. */
 function renderHoje(app, doc){
   const {loja, setores}=calc(doc, S.cutoff), ids=meusSetoresIds();
   const meus=setores.filter(s=>ids.includes(s.id));
-  const hoje=todayIso(), ult=S.cutoff, prox=diaSeg(ult);
+  const hoje=todayIso(), ult=S.cutoff, dM=loja.proxDia;
   const nome = S.preview ? '' : (S.perfil?.nome||'').split(' ')[0];
   const h=new Date().getHours(), saud=h<12?'Bom dia':h<18?'Boa tarde':'Boa noite';
   const dowL=k=>DOW_NOME[new Date(k+'T12:00:00').getDay()];
-  const cor=p=>p==null?'':({good:'var(--good)',warn:'var(--warn)',bad:'var(--bad)'})[status(p)];
   const card=s=>{
-    const dU=s.daily.find(d=>d.k===ult), dP=s.daily.find(d=>d.k===prox), pU=dU&&dU.meta? dU.real/dU.meta : null;
-    const falta=Math.max(0,(+s.meta||0)-s.real), nec=loja.diasRest>0? falta/loja.diasRest : 0, pAte=s.metaAte? s.real/s.metaAte : null;
-    return `<div class="card hj" style="margin-top:12px" data-sid="${s.id}">
-      <div class="row" style="flex-wrap:wrap;gap:6px"><h2 style="margin:0">${esc(s.nome)}</h2><div class="sp"></div><a href="#setor" class="small" data-abre="${s.id}">abrir o setor →</a></div>
-      <div class="hj-k">
-        <div><span>Venda de ${dowL(ult)} ${fD(ult)}</span><b>${brl0(dU?.real||0)}</b><small>${dU?.meta?`meta ${brl0(dU.meta)} · <b style="color:${cor(pU)}">${pctBR(pU,0)}</b>`:''}</small></div>
-        <div><span>Meta de ${dP?`${dowL(prox)} ${fD(prox)}`:'amanhã'}</span><b>${dP?brl0(dP.meta):'—'}</b><small>${loja.diasRest>0?`para fechar o mês: ${brl0(nec)}/dia`:'último dia do mês'}</small></div>
-        <div><span>Mês até ${fD(ult)}</span><b style="color:${cor(pAte)}">${pAte!=null?pctBR(pAte,0):'—'}</b><small>da meta até a data · falta ${brl0(falta)} no mês</small></div>
-        <div><span>Perda no mês</span><b>${brl0(s.perda)}</b><small class="hj-teto">${s.real?pctBR(s.perda/s.real,2)+' da venda':''}</small></div>
+    const dU=s.daily.find(d=>d.k===ult), st=status(s.pAte), dif=s.real-s.metaAte;
+    const frase= st==='good'? 'Acima da meta 👏' : st==='warn'? 'Quase lá' : st==='bad'? 'Abaixo da meta' : 'Sem meta até aqui';
+    const barra= s.pAte!=null? Math.max(0,Math.min(100,s.pAte*100)) : 0;
+    return `<section class="card hs" data-sid="${s.id}">
+      ${meus.length>1?`<h2 class="hs-nome">${esc(s.nome)}</h2>`:''}
+      <div class="hs-g">
+        <div class="hs-b">
+          <div class="hs-l">🎯 Meta de hoje</div>
+          <div class="hs-v">${dM? brl0(s.metaProx) : '—'}</div>
+          <div class="hs-s">${dM? `${dM===hoje?'hoje, ':''}${dowL(dM)} ${fD(dM).slice(0,5)}${marcaData(dM)}` : 'o mês já acabou'}</div>
+          ${loja.diasRest>0?`<div class="hs-s">para fechar o mês: <b>${brl0(s.necDia)}</b> por dia</div>`:''}
+        </div>
+        <div class="hs-b hs-${st}">
+          <div class="hs-l">📊 Como estou</div>
+          <div class="hs-v">${pctBR(s.pAte,0)}<small> da meta</small></div>
+          <div class="hs-bar"><i style="width:${barra}%"></i></div>
+          <div class="hs-s"><b>${frase}</b>${s.metaAte? ` · ${dif>=0?'sobrando':'faltando'} ${brl0(Math.abs(dif))}`:''}</div>
+          <div class="hs-s">${dowL(ult)} ${fD(ult).slice(0,5)}: vendeu <b>${brl0(dU?.real||0)}</b>${dU?.meta?` de ${brl0(dU.meta)}`:''}</div>
+        </div>
+        <div class="hs-b">
+          <div class="hs-l">📉 O que caiu</div>
+          <div class="hs-q"><span class="muted">carregando…</span></div>
+        </div>
       </div>
-      <div class="hj-2"${(window.METAS_OCULTAR||{}).planoAcao?' style="grid-template-columns:1fr"':''}>
-        ${(window.METAS_OCULTAR||{}).planoAcao?'':'<div><div class="hj-t">📝 Plano de ação</div><div class="hj-acoes small muted">carregando…</div></div>'}
-        <div><div class="hj-t">🗑️ O que mais perdeu em ${fD(ult)}</div><div class="hj-perdas small muted">carregando…</div></div>
-      </div></div>`;
+      <a href="#setor" class="hs-mais" data-abre="${s.id}">Ver tudo do setor →</a>
+    </section>`;
   };
-  app.innerHTML=`<div style="margin-bottom:4px"><h1 style="margin:0">${saud}${nome?', '+esc(nome):''}!</h1>
-      <p class="sub" style="margin:2px 0 0">${fDateL(hoje)} · números lançados até <b>${fD(ult)}</b></p></div>
-    <div id="hjAvisos"></div>
-    ${meus.length? meus.map(card).join('') : '<div class="card empty" style="margin-top:12px">Nenhum setor liberado para você ainda.</div>'}`;
+  app.innerHTML=`<div class="hs-top"><h1>${saud}${nome?', '+esc(nome):''}!</h1>
+      <p class="sub">Números lançados até <b>${dowL(ult)}, ${fD(ult).slice(0,5)}</b></p></div>
+    ${meus.length? meus.map(card).join('') : '<div class="card empty">Nenhum setor liberado para você ainda.</div>'}`;
   app.querySelectorAll('[data-abre]').forEach(a=>a.onclick=e=>{ e.preventDefault(); S.setorSel=a.dataset.abre; S.setorAba='dia'; location.hash='#setor'; });
-  carregarTetos().then(t=>{ for(const s of meus){ const el=app.querySelector(`.hj[data-sid="${s.id}"] .hj-teto`); if(el && t[s.id]!=null && s.real){ const sm=semaforo(s.perda/s.real*100, t[s.id]); el.innerHTML=`${pctBR(s.perda/s.real,2)} da venda · teto ${t[s.id].toLocaleString('pt-BR')}% ${sm.ico}`; } } }).catch(()=>{});
-  let nAtr=0;
   for(const s of meus){
-    const box=app.querySelector(`.hj[data-sid="${s.id}"]`);
-    if(!(window.METAS_OCULTAR||{}).planoAcao) carregarAcoes(s.id).then(A=>{ const el=$('.hj-acoes',box); if(!el) return;
-      const ab=A.filter(a=>a.status==='aberta').sort((a,b)=>(a.prazo||'9999').localeCompare(b.prazo||'9999'));
-      const lim=isoOf(new Date(new Date(hoje+'T12:00:00').getTime()+3*864e5));
-      const tag=a=> !a.prazo? '' : a.prazo<hoje? `<span class="hj-tag bad">atrasada (${fD(a.prazo)})</span>` : a.prazo===hoje? '<span class="hj-tag warn">vence hoje</span>' : a.prazo<=lim? `<span class="hj-tag warn">vence ${fD(a.prazo)}</span>` : `<span class="muted">até ${fD(a.prazo)}</span>`;
-      nAtr+=ab.filter(a=>a.prazo&&a.prazo<hoje).length; avisoAtrasadas(nAtr);
-      el.classList.remove('muted');
-      el.innerHTML= ab.length? `<div class="dsm-pl">${ab.slice(0,5).map(a=>`<div><span><b>${esc(cap1(a.descricao||a.codigo))}</b><span class="muted" style="display:block">${esc(a.acao)}${a.responsavel?` · ${esc(a.responsavel)}`:''}</span></span><span></span><span style="text-align:right">${tag(a)}</span></div>`).join('')}</div>${ab.length>5?`<a href="#setor" class="small" data-per="${s.id}">ver todas as ${ab.length} →</a>`:''}`
-        : '<span class="muted">Nenhuma ação em aberto. 👍</span>';
-      el.querySelectorAll('[data-per]').forEach(x=>x.onclick=e=>{ e.preventDefault(); S.setorSel=s.id; S.setorAba='per'; location.hash='#setor'; });
-    }).catch(()=>{ const el=$('.hj-acoes',box); if(el) el.textContent='—'; });
-    itensPerdaDoDia(s.id, ult).then(it=>{ const el=$('.hj-perdas',box); if(!el) return;
-      if(!it){ el.innerHTML=`O relatório de perdas só de ${fD(ult)} ainda não foi importado.`; return; }
-      const ls=it.filter(i=>i.val>0.009).sort((a,b)=>b.val-a.val).slice(0,5);
-      el.classList.remove('muted');
-      el.innerHTML= ls.length? `<div class="dsm-pl">${ls.map(i=>`<div><span>${esc(cap1(i.d))}</span><span class="muted">${qtBR(i.q)}</span><b>${brl(i.val)}</b></div>`).join('')}</div>` : '<span class="muted">Nenhuma perda nesse dia. 👍</span>';
-    }).catch(()=>{ const el=$('.hj-perdas',box); if(el) el.textContent='—'; });
+    const el=app.querySelector(`.hs[data-sid="${s.id}"] .hs-q`);
+    quedasDoSetor(s.id).then(r=>{ if(!el || !el.isConnected) return;
+      if(!r){ el.innerHTML='<span class="muted">A análise de vendas do setor ainda não foi importada.</span>'; return; }
+      const per=`${fD(r.ini).slice(0,5)} a ${fD(r.fim).slice(0,5)}`;
+      if(!r.quedas.length){ el.innerHTML=`<span class="muted">Nada caiu muito de ${per} em relação ao ano passado. 👍</span>`; return; }
+      el.innerHTML=`<div class="hs-ql">${r.quedas.slice(0,3).map(p=>`<div><span>${esc(cap1(p.d))}</span><b>${p.v? pctBR(varPct(p.v,p.vb),0) : 'parou'}</b><small>−${brl0(p.vb-p.v)}</small></div>`).join('')}</div>
+        <div class="hs-s">${per} contra o mesmo período do ano passado${r.quedas.length>3?` · <a href="#" class="hs-vq">ver as ${r.quedas.length}</a>`:''}</div>`;
+      const vq=el.querySelector('.hs-vq'); if(vq) vq.onclick=e=>{ e.preventDefault(); S.setorSel=s.id; S.setorAba='ana'; S.anaFil='queda'; location.hash='#setor'; };
+    }).catch(()=>{ if(el) el.innerHTML='<span class="muted">Não deu para carregar agora.</span>'; });
   }
-  function avisoAtrasadas(n){ const b=$('#hjAvisos'); if(b) b.innerHTML= n? `<div class="note err" style="margin-top:10px">⚠️ Você tem <b>${n} ação(ões) atrasada(s)</b> no plano de ação. Veja abaixo.</div>` : ''; }
+}
+/* produtos que caíram (queda ≥20% e ≥ R$ 100, ou pararam) na última análise de vendas do setor, contra o ano passado */
+async function quedasDoSetor(sid){
+  const l=await q(S.sb.from('analise_vendas').select('periodo_inicio,periodo_fim,dados').eq('setor_id',sid).order('periodo_fim',{ascending:false}).limit(1));
+  if(!l.length) return null;
+  const cur=l[0], [a0,a1]=periodoComparado(cur.periodo_inicio,cur.periodo_fim,'ano'), ly=await carregarAnalise(sid,a0,a1);
+  const quedas= ly? montarAnalise(cur, ly).deps.flatMap(d=>d.produtos).filter(p=>p.flags.includes('queda')||p.flags.includes('parado')).sort((x,y)=>(x.v-x.vb)-(y.v-y.vb)) : [];
+  return { ini:cur.periodo_inicio, fim:cur.periodo_fim, quedas };
 }
 
 /* ---------- fechamento do mês ---------- */
