@@ -34,7 +34,7 @@ function resumoOntemHtml(){
       <div class="small">${fechou?`Faltaram <b>${brl0(s.falta)}</b> para a meta`:`Falta <b>${brl0(s.gap)}</b> para o ritmo · precisa ${brl0(s.necDia)}/dia`}</div>
       <div class="small muted">${ref===ontem?'Ontem':'No dia'}: ${vs?brl0(vs):'—'}${ms&&vs?` <span style="${cor(vs>=ms)}">(${varP(vs,ms)} da meta do dia)</span>`:''}</div></div>`; };
 
-  const aviso = ref!==ontem ? `<div class="note" style="margin:8px 0">A venda de ontem (${fDateL(ontem)}) ainda não foi lançada. Abaixo está o último dia lançado.</div>` : '';
+  const aviso = ref!==ontem && !avisoVendaAtivo() ? `<div class="note" style="margin:8px 0">A venda de ontem (${fDateL(ontem)}) ainda não foi lançada. Abaixo está o último dia lançado.</div>` : '';
   return `<div class="card rs-ontem"><details open><summary style="cursor:pointer"><h2 style="display:inline;margin:0">☀️ ${ref===ontem?'Resumo de ontem':'Resumo do último dia lançado'}</h2> <span class="small muted">${fDateL(ref)}</span></summary>
     ${aviso}
     <div class="rs-g">
