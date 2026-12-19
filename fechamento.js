@@ -40,7 +40,9 @@ function renderHoje(app, doc){
   };
   app.innerHTML=`<div class="hs-top"><h1>${saud}${nome?', '+esc(nome):''}!</h1>
       <p class="sub">Números lançados até <b>${dowL(ult)}, ${fD(ult).slice(0,5)}</b></p></div>
-    ${meus.length? meus.map(card).join('') : '<div class="card empty">Nenhum setor liberado para você ainda.</div>'}`;
+    ${meus.length? meus.map(card).join('') : '<div class="card empty">Nenhum setor liberado para você ainda.</div>'}
+    ${meus.length && ult? '<section class="card hs rkh" id="rkHoje" hidden></section>' : ''}`;
+  if(meus.length && ult) rankingHoje(app.querySelector('#rkHoje'), doc.mes, ult, ids);
   app.querySelectorAll('[data-abre]').forEach(a=>a.onclick=e=>{ e.preventDefault(); S.setorSel=a.dataset.abre; S.setorAba='dia'; location.hash='#setor'; });
   for(const s of meus){
     const el=app.querySelector(`.hs[data-sid="${s.id}"] .hs-q`);
@@ -53,6 +55,23 @@ function renderHoje(app, doc){
       const vq=el.querySelector('.hs-vq'); if(vq) vq.onclick=e=>{ e.preventDefault(); S.setorSel=s.id; S.setorAba='ana'; S.anaFil='queda'; location.hash='#setor'; };
     }).catch(()=>{ if(el) el.innerHTML='<span class="muted">Não deu para carregar agora.</span>'; });
   }
+}
+/* ranking dos setores no mês (% da meta até a data). O banco devolve só posição, nome e % de todos os setores,
+   sem valores em R$ (função ranking_setores_mes), para o encarregado ver onde o setor dele está. */
+async function rankingHoje(el, mes, ate, ids){
+  if(!el) return;
+  let r; try{ r=await q(S.sb.rpc('ranking_setores_mes',{p_mes:mes, p_ate:ate})); }catch(_){ return; }
+  if(!el.isConnected || !r || r.length<2) return;
+  const med=i=>['🥇','🥈','🥉'][i]||`${i+1}º`;
+  const meusR=r.filter(x=>ids.includes(x.setor_id));
+  const topo = meusR.length===1 ? `<div class="rkh-eu">Você está em <b>${meusR[0].posicao}º de ${r.length}</b>${meusR[0].posicao===1?' 🎉':` · o 1º está com ${pctBR(+r[0].pct,0)}`}</div>`
+    : meusR.length ? `<div class="rkh-eu">${meusR.map(x=>`${esc(x.nome)}: <b>${x.posicao}º</b>`).join(' · ')} <span class="muted">de ${r.length}</span></div>` : '';
+  el.innerHTML=`<h2 class="hs-nome">🏆 Ranking do mês</h2>
+    <div class="hs-s" style="margin:-6px 0 8px">% da meta até ${fD(ate).slice(0,5)}, todos os setores da loja</div>
+    ${topo}
+    <div class="rkh-l">${r.map((x,i)=>{ const p=+x.pct, st=status(p), eu=ids.includes(x.setor_id);
+      return `<div class="${eu?'rkh-me':''}"><span class="rkh-m">${med(i)}</span><span class="rkh-n">${esc(x.nome)}${eu?' <small>(você)</small>':''}</span><b class="rkh-${st}">${pctBR(p,0)}</b></div>`; }).join('')}</div>`;
+  el.hidden=false;
 }
 /* produtos que caíram (queda ≥20% e ≥ R$ 100, ou pararam) na última análise de vendas do setor, contra o ano passado */
 async function quedasDoSetor(sid){
