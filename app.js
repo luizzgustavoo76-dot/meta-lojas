@@ -150,6 +150,7 @@ function renderPainel(app, doc){
   ${bannerFechamento(doc)}
   ${avisoVendaOntemHtml()}
   ${resumoOntemHtml()}
+  ${S.gerente?ritmoNatalHtml(doc, setores, S.natalSel, true):''}
   ${metaWarn?`<div class="note" style="margin-bottom:12px">A soma das metas diárias (${brl0(loja.metaDiasSum)}) é diferente da meta do mês (${brl0(loja.metaMes)}). Ajuste em <a href="#metas">Metas do mês</a>.</div>`:''}
   <div class="grid kpis">
     <div class="kpi hero"><div class="l">% da meta até a data</div><div class="v">${pct(loja.pAte)}</div><div class="d">${STXT[status(loja.pAte)]} · ${loja.real>=loja.metaAte?'+':''}${brl0(loja.real-loja.metaAte)} vs. meta</div></div>
@@ -199,7 +200,7 @@ function renderPainel(app, doc){
   </div>
 
   `;
-  bindCutoff(); bindResumoOntem(app, doc);
+  bindCutoff(); bindResumoOntem(app, doc); bindRitmoNatal(app, doc, setores);
   app.querySelectorAll('.dtable tr[data-s], .mcards [data-s]').forEach(el=>el.onclick=e=>{ if(e.target.closest('[data-abrir-setor]')) return; abrirSetorNoPainel(el, doc); });
   app.querySelectorAll('.rk-l[data-s]').forEach(el=>el.onclick=()=>{ const alvo=app.querySelector(`.dtable tr[data-s="${el.dataset.s}"]`); if(alvo && alvo.offsetParent){ alvo.scrollIntoView({block:'center'}); abrirSetorNoPainel(alvo, doc, true); } else { const c=app.querySelector(`.mcards [data-s="${el.dataset.s}"]`); if(c){ c.scrollIntoView({block:'center'}); abrirSetorNoPainel(c, doc, true); } } });
   app.querySelectorAll('th.sort').forEach(th=>th.onclick=()=>{ const k=th.dataset.k; if(S.sortKey===k) S.sortDir=-(S.sortDir||-1); else {S.sortKey=k;S.sortDir=k==='nome'?1:-1;} render(); });
@@ -401,6 +402,7 @@ function renderSetor(app, doc){
   </div>
   <div class="tabs2 abas-setor" id="abSetor"><button data-a="dia" class="${(!['bal','ana','per','bdj','trc'].includes(S.setorAba))?'on':''}">📈 Dia a dia</button><button data-a="bal" class="${S.setorAba==='bal'?'on':''}">📦 Balanço</button><button data-a="ana" class="${S.setorAba==='ana'?'on':''}">🔎 <span class="d-inl">Análise de vendas</span><span class="m-inl">Vendas</span></button><button data-a="per" class="${S.setorAba==='per'?'on':''}">🗑️ Perdas</button>${SETORES_TROCA.includes(s.id)?`<button data-a="trc" class="${S.setorAba==='trc'?'on':''}">🔄 Trocas</button>`:''}${['acougue','hortifruti'].includes(s.id)?`<button data-a="bdj" class="${S.setorAba==='bdj'?'on':''}">🍱 <span class="d-inl">Embandeijados</span><span class="m-inl">Bandejas</span></button>`:''}</div>
   ${!['bal','ana','per','bdj','trc'].includes(S.setorAba)&&!S.gerente?cardHojeEncarregado(doc,loja,s):''}
+  ${!['bal','ana','per','bdj','trc'].includes(S.setorAba)?ritmoNatalHtml(doc, setores, s.id, false):''}
   ${S.setorAba==='bal'?'<div id="balSetorBox"><div class="empty"><span class="spin"></span> Carregando balanços…</div></div>':(S.setorAba==='ana'||S.setorAba==='bdj')?'<div id="anaBox"><div class="empty"><span class="spin"></span> Carregando análise…</div></div>':S.setorAba==='trc'?'<div id="trcBox"><div class="empty"><span class="spin"></span> Carregando trocas…</div></div>':S.setorAba==='per'?'<div id="perBox"><div class="empty"><span class="spin"></span> Carregando perdas…</div></div>':`
   <div class="grid kpis">
     <div class="kpi hero ${S.gerente?'':'m-hide'}"><div class="l">% até a data</div><div class="v">${pct(s.pAte)}</div><div class="d">${STXT[status(s.pAte)]} · ${s.real>=s.metaAte?'+':''}${brl0(s.real-s.metaAte)}</div></div>

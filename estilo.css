@@ -519,3 +519,12 @@ tr.cx-fut td,.cm-r.cx-fut{background:#f7f6f2} tr.cx-fut td{color:var(--muted)}
   .hs-v{font-size:38px}
   .hs-mais{padding:12px;font-size:15px}
 }
+
+/* Ritmo até o Natal (natal.js) */
+.nt-card{margin-bottom:12px;border-left:4px solid #1f8a4c}
+.nt-sel{margin-top:10px;max-width:360px}
+.nt-dias{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.nt-d{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff}
+.nt-d.hoje{border-color:#1f8a4c;box-shadow:0 0 0 1px #1f8a4c inset}
+.nt-v{font-family:'Barlow Condensed','Barlow',sans-serif;font-variant-numeric:tabular-nums;font-size:22px;font-weight:700;line-height:1.2}
+@media(max-width:720px){.nt-dias{grid-template-columns:repeat(2,minmax(0,1fr))}.nt-sel{max-width:none}}
