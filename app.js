@@ -102,10 +102,10 @@ function render(){
     return;
   }
   if(!S.cutoff || !S.cutoff.startsWith(doc.mes)) S.cutoff = lastSetorDay(doc) || lastDataDay(doc) || diasDoMes(doc.mes)[0];
-  if(S.view==='painel'){ renderPainel(app,doc); cardChecklist(app); cardTetoPainel(app,doc); cardForaNormalPainel(app,doc); }
+  if(S.view==='painel'){ renderPainel(app,doc); cardChecklist(app); cardTetoPainel(app,doc); cardForaNormalPainel(app,doc); cardDiasSemana(app,doc); }
   else if(S.view==='perdas' && S.gerente) renderPerdasLoja(app,doc);
   else if(S.view==='trocas' && S.gerente) renderTrocasLoja(app,doc);
-  else if(S.view==='setor') renderSetor(app,doc);
+  else if(S.view==='setor'){ renderSetor(app,doc); if(!['bal','ana','per','bdj','trc'].includes(S.setorAba) && S.setorSel){ const cs=[...app.children].filter(x=>x.classList.contains('card')); cardDiasSemana(app,doc,S.setorSel,cs[cs.length-1]); } }
   else if(S.view==='historico') renderHistoricoAsync(app);
   else if(S.view==='diarias' && S.gerente) renderDiarias(app,doc);
   else if(S.view==='hoje') renderHoje(app,doc);

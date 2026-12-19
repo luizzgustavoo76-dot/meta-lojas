@@ -532,3 +532,14 @@ tr.cx-fut td,.cm-r.cx-fut{background:#f7f6f2} tr.cx-fut td{color:var(--muted)}
 .yoy-bar i{position:absolute;top:0;bottom:0;border-radius:5px}
 .yoy-tabs button{white-space:nowrap}
 @media (max-width:700px){ .yoy-tabs{width:100%;display:flex} .yoy-tabs button{flex:1} }
+/* melhores e piores dias da semana (semana.js) */
+.ds-tab td,.ds-tab th{white-space:nowrap}
+.ds-bars{display:flex;align-items:flex-end;gap:6px;margin-top:6px}
+.ds-b{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.ds-b i{display:block;width:100%;max-width:46px;border-radius:5px 5px 0 0}
+.ds-bv{font-size:11px;color:var(--ink2);margin-bottom:2px;white-space:nowrap}
+.ds-bl{font-size:11px;font-weight:600;margin-top:3px}
+.ds-m{padding:10px 2px;border-bottom:1px solid var(--line)}
+.ds-vals{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:6px;text-align:center}
+.ds-vals>div{display:flex;flex-direction:column;font-size:13px}
+@media (max-width:520px){.ds-vals b{font-size:11px}}
