@@ -302,7 +302,7 @@ async function renderPerdasLoja(app, doc){
     const ls=lista.filter(x=>(!s||x.setor===s) && (!t||normN2(x.d).includes(t)||x.c===t)).slice(0,150);
     $('#plBody').innerHTML = ls.map((x,i)=>{ const pc=x.venda? x.total/x.venda : null; return `<tr><td class="muted">${i+1}</td><td><span class="muted small">${esc(x.c)}</span> ${esc(cap1(x.d))}<div class="small muted m-only">${esc(nomeSetor(x.setor))} · venda ${x.venda?brl0(x.venda):'—'} · perda ${x.perda?brl0(x.perda):'—'} · falta ${x.falta?brl0(x.falta):'—'}</div></td><td class="small m-hide">${esc(nomeSetor(x.setor))}</td><td class="n m-hide">${x.venda?brl0(x.venda):'<span class="muted">sem venda</span>'}</td><td class="n m-hide">${x.perda?brl0(x.perda):'—'}</td><td class="n m-hide">${x.falta?brl0(x.falta):'—'}</td><td class="n"><b>${brl0(x.total)}</b></td><td class="n" style="${pc!=null&&pc>=0.1?'color:var(--bad);font-weight:600':''}">${pc==null?'—':pctBR(pc,1)}</td></tr>`; }).join('') || '<tr><td colspan="8" class="muted">Nada encontrado.</td></tr>'; };
   $('#plBusca').oninput=desenha; $('#plSet').onchange=desenha; desenha();
-  cardTendencia(box, null); cardOrcamentoPerda(box, null); cardPerdaDiaSemana(box, null);
+  cardTendencia(box, null); cardHistoricoPT(box, null, 'perda'); cardOrcamentoPerda(box, null); cardPerdaDiaSemana(box, null);
   $('#plSel').onchange=e=>{ S.plPer=e.target.value; renderPerdasLoja(app,doc); };
 }
 
@@ -371,7 +371,7 @@ async function renderTrocasLoja(app, doc){
   const desenha=()=>{ const t=normN2($('#tlBusca').value), st=$('#tlSet').value;
     $('#tlBody').innerHTML=prods.map((p,k)=>({p,k})).filter(({p})=>(!st||p.setor===st)&&(!t||normN2(p.d).includes(t)||String(p.c)===t)).slice(0,500).map(({p,k})=>{ const o=lyP.get(String(p.c)); return `<tr><td><span class="muted small">${k+1}º · ${esc(p.c)}</span> ${esc(cap1(p.d))}<div class="small muted m-only">${esc(nomeSetor(p.setor))} · ${qtBR(p.q)} un/kg · ${brl(p.cu)}/un</div></td><td class="small m-hide">${esc(nomeSetor(p.setor))}</td><td class="n m-hide">${qtBR(p.q)}</td><td class="n m-hide">${brl(p.cu)}</td><td class="n"><b>${brl(p.tc)}</b></td>${TL.length?`<td class="n m-hide">${o?brl(o.tc):'—'}</td>`:''}<td class="n">${trPctTag(trPctVenda(p,VP))}</td><td class="n" style="min-width:64px">${pctBR(p.tc/tot,1)}${barraPct(p.tc/prods[0].tc)}</td></tr>`; }).join('')||'<tr><td colspan="8" class="muted">Nada encontrado.</td></tr>'; };
   $('#tlBusca').oninput=desenha; $('#tlSet').onchange=desenha; desenha();
-  cardTrocasRecLoja($('#tlRec'), fim, filtroSet, VP);
+  cardTrocasRecLoja($('#tlRec'), fim, filtroSet, VP); cardHistoricoPT(box, null, 'troca');
   box.querySelectorAll('[data-tlset]').forEach(b=>b.onclick=()=>{ S.tlSet=b.dataset.tlset||null; renderTrocasLoja(app,doc); });
   box.querySelectorAll('[data-trset]').forEach(d=>d.onclick=()=>{ const det=box.querySelector(`[data-det="${d.dataset.trset}"]`); const ab=det.classList.toggle('hide'); d.querySelector('.tl-seta').textContent=ab?'▸':'▾'; });
 }

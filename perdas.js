@@ -165,7 +165,7 @@ async function renderPerdasSetor(box, s){
     $('#pdBody').querySelectorAll('[data-ac]').forEach(b=>b.onclick=()=>{ const it=itens.find(x=>String(x.c)===b.dataset.ac); if(it) novaAcaoPerda(sid, it, perTxt, nDias, ()=>cardPlanoAcao($('#pdPlano'), sid, itens, nDias, perTxt, ()=>renderPerdasSetor(box,s))); }); };
   box.insertAdjacentHTML('beforeend','<div id="acBox"></div>'); cardAcertos($('#acBox'), sid);
   cardAlertas(box, sid, box.querySelector('.row'));
-  cardTendencia(box, sid); cardSugestaoPedido(box, sid, reg);
+  cardTendencia(box, sid); cardHistoricoPT(box, sid, 'perda'); cardSugestaoPedido(box, sid, reg);
   if(!(window.METAS_OCULTAR||{}).planoAcao) cardPlanoAcao($('#pdPlano'), sid, itens, nDias, perTxt, ()=>renderPerdasSetor(box,s));
   cardOrcamentoPerda($('#pdOrc'), sid); cardPerdaComparar($('#pdComp'), sid, reg, itens, gruposS); cardPerdaDiaSemana(box, sid); cardPerdaRuptura(box, sid, comPerda, reg.periodo_fim);
   $('#pdFolha').onclick=()=>imprimirFolhaPerdas(s, reg, itens, LY, lyMap, venda);
@@ -398,7 +398,7 @@ async function renderTrocasSetor(box, s){
     </div>`;
   const desenha=()=>{ const t=normN2($('#trBusca').value);
     $('#trBody').innerHTML=its.map((i,k)=>({i,k})).filter(({i})=>!t||normN2(i.d).includes(t)||String(i.c)===t).slice(0,400).map(({i,k})=>{ const o=lyMap.get(String(i.c)); return `<tr><td class="muted m-hide">${k+1}</td><td><span class="muted small">${k+1}º · ${esc(i.c)}</span> ${esc(cap1(i.d))}<div class="small muted m-only">${qtBR(i.q)} un/kg · ${brl(i.cu)}/un · venda ${brl(i.tv)}${ly?` · ano pass. ${o?brl(o.tc):'—'}`:''}</div></td><td class="n m-hide">${qtBR(i.q)}</td><td class="n m-hide">${brl(i.cu)}</td><td class="n"><b>${brl(i.tc)}</b></td><td class="n m-hide">${brl(i.tv)}</td>${ly?`<td class="n m-hide">${o?brl(o.tc)+`<div class="small muted">${qtBR(o.q)} un/kg</div>`:'—'}</td>`:''}<td class="n">${trPctTag(trPctVenda(i,VP))}</td><td class="n" style="min-width:70px">${pctBR(i.tc/tot,1)}${barraPct(i.tc/its[0].tc)}</td></tr>`; }).join('')||'<tr><td colspan="9" class="muted">Nada encontrado.</td></tr>'; };
-  $('#trBusca').oninput=desenha; desenha(); cardTrocasDia($('#trCal'), sid); cardTrocasExtras($('#trRec'), sid, a); ligarTrocaSetorSel();
+  $('#trBusca').oninput=desenha; desenha(); cardTrocasDia($('#trCal'), sid); cardTrocasExtras($('#trRec'), sid, a); cardHistoricoPT(box, sid, 'troca'); ligarTrocaSetorSel();
   $('#trSel').onchange=e=>{ S.trSel[sid]=+e.target.value; renderTrocasSetor(box,s); };
   $('#trTodos').onchange=e=>{ S.trTodos=e.target.checked; renderTrocasSetor(box,s); };
   ligar();
