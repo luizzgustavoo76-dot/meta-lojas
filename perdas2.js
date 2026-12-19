@@ -333,8 +333,8 @@ async function imprimirFolhaPerdas(s, reg, itens, LY, lyMap, venda){
     <table class="ord"><thead><tr><th>#</th><th>Produto</th><th class="n">Entrou</th><th class="n">Perdeu</th><th class="n">R$</th><th class="n">% do que sai</th>${F.temLy?'<th class="n">Ano pass.</th>':''}<th>O que fazer</th></tr></thead><tbody>
       ${F.prods.map(p=>`<tr><td>${p.n}</td><td>${esc(p.d)} <small>${esc(p.c)}</small></td><td class="n">${p.e}</td><td class="n">${p.q}</td><td class="n"><b>${p.val}</b></td><td class="n">${p.sai}</td>${F.temLy?`<td class="n">${p.ly}</td>`:''}<td>${esc(p.dica)}</td></tr>`).join('')}
     </tbody></table>
-    <h2>Plano de ação em aberto</h2>
-    ${F.acoes.length? `<table><thead><tr><th>Produto</th><th>O que vai ser feito</th><th>Quem</th><th>Até</th><th>Feito?</th></tr></thead><tbody>${F.acoes.map(a=>`<tr><td>${esc(a.d)}</td><td>${esc(a.acao)}</td><td>${esc(a.quem)}</td><td>${esc(a.ate)}</td><td class="fi-box">☐</td></tr>`).join('')}</tbody></table>` : '<p class="fi-vazio">Nenhuma ação em aberto. Anote abaixo o que vai ser feito nos produtos da lista.</p>'}
+    ${(window.METAS_OCULTAR||{}).planoAcao?'':`<h2>Plano de ação em aberto</h2>`}
+    ${(window.METAS_OCULTAR||{}).planoAcao?'':F.acoes.length? `<table><thead><tr><th>Produto</th><th>O que vai ser feito</th><th>Quem</th><th>Até</th><th>Feito?</th></tr></thead><tbody>${F.acoes.map(a=>`<tr><td>${esc(a.d)}</td><td>${esc(a.acao)}</td><td>${esc(a.quem)}</td><td>${esc(a.ate)}</td><td class="fi-box">☐</td></tr>`).join('')}</tbody></table>` : '<p class="fi-vazio">Nenhuma ação em aberto. Anote abaixo o que vai ser feito nos produtos da lista.</p>'}
     <h2>Anotações</h2>
     <div class="fi-lin">${'<div></div>'.repeat(F.acoes.length>3?3:5)}</div>
     <div class="fi-ass"><div>Encarregado</div><div>Gerente</div></div>
@@ -382,8 +382,9 @@ async function gerarPdfFolha(F){
     vals.forEach((v,i)=>cel(i, v, y, {z:9, f: cols[i][0]==='R$'?B:R})); y-=5; hl(y); y-=12; }
   y-=8;
   // ações
-  txt('Plano de ação em aberto', M, y, {f:B, z:12}); y-=14;
-  if(F.acoes.length){
+  if(!(window.METAS_OCULTAR||{}).planoAcao){ txt('Plano de ação em aberto', M, y, {f:B, z:12}); y-=14; }
+  if((window.METAS_OCULTAR||{}).planoAcao){ /* plano de ação escondido */ }
+  else if(F.acoes.length){
     const ac=[['Produto',115],['O que vai ser feito',200],['Quem',62],['Até',98],['Feito?',0]]; const ax=[]; let x=M; ac.forEach(c=>{ ax.push(x); x+=c[1]+6; });
     ac.forEach((c,i)=>txt(c[0], ax[i], y, {f:B, z:8, c:cinza})); y-=4; hl(y,M,W-M,1.2,rgb(.2,.2,.2)); y-=12;
     for(const a of F.acoes.slice(0,6)){ [a.d,a.acao,a.quem,a.ate].forEach((v,i)=>txt(v, ax[i], y, {z:9, w:ac[i][1]})); pg.drawRectangle({x:ax[4]+6, y:y-2, width:10, height:10, borderColor:rgb(.2,.2,.2), borderWidth:.8}); y-=5; hl(y); y-=12; }

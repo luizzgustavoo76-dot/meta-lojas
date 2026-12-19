@@ -665,7 +665,7 @@ function renderMetas(app, doc){
   <div class="grid two" style="margin-top:12px">
     ${novoMesCard(doc)}
   </div>
-  <div class="card" style="margin-top:12px"><h2>🎯 Metas por departamento</h2><p class="small muted" style="margin-top:-4px">Divida a meta de cada setor entre os departamentos do sistema. A meta aparece na Análise de vendas do setor, com o % atingido.</p><div id="mdBox"><div class="empty"><span class="spin"></span></div></div></div>
+  ${(window.METAS_OCULTAR||{}).metasDepartamento?'':`<div class="card" style="margin-top:12px"><h2>🎯 Metas por departamento</h2><p class="small muted" style="margin-top:-4px">Divida a meta de cada setor entre os departamentos do sistema. A meta aparece na Análise de vendas do setor, com o % atingido.</p><div id="mdBox"><div class="empty"><span class="spin"></span></div></div></div>`}
   ${cardDatasEspeciais(doc)}
   ${cardImportarPlanilhas()}`;
   // setores
@@ -679,7 +679,7 @@ function renderMetas(app, doc){
   host.querySelectorAll('[data-dm]').forEach(i=>i.oninput=recalcD); recalcD();
   $('#mAjust',host).onclick=()=>{ const ml=parseNum($('#mLoja',host).value)||0; let s=0; host.querySelectorAll('[data-dm]').forEach(i=>s+=parseNum(i.value)||0); if(!s) return; let acc=0; const ins=[...host.querySelectorAll('[data-dm]')]; ins.forEach((i,ix)=>{ let v=Math.round((parseNum(i.value)||0)/s*ml/100)*100; if(ix===ins.length-1) v=ml-acc; acc+=v; i.value=nf(v,0); }); recalcD(); };
   $('#mSaveDias',host).onclick=()=>{ const nd=clone(doc); host.querySelectorAll('[data-dm]').forEach(i=>{ const k=i.dataset.dm; nd.dias[k]=nd.dias[k]||{}; nd.dias[k].meta=parseNum(i.value)||0; }); saveDoc(nd,'Metas diárias salvas ✔'); };
-  bindNovoMes(host,doc); bindImportarPlanilhas(host); bindDatasEspeciais(host); cardMetasDepartamento(host, doc);
+  bindNovoMes(host,doc); bindImportarPlanilhas(host); bindDatasEspeciais(host); if(!(window.METAS_OCULTAR||{}).metasDepartamento) cardMetasDepartamento(host, doc);
 }
 function novoMesCard(doc){
   const prox = doc? (()=>{ const [y,m]=doc.mes.split('-').map(Number); const d=new Date(y,m,1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; })() : todayIso().slice(0,7);
@@ -958,7 +958,7 @@ async function renderAdmin(box){
   const quando = t => t ? new Date(t).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}) : '<span class="muted">nunca entrou</span>';
   box.innerHTML=`
   <div class="row" style="align-items:flex-end;margin-bottom:12px"><div><h1 style="margin:0">⚙️ Painel do administrador</h1><p class="sub" style="margin:0">Só você (gerente) vê esta parte. Encarregados não têm acesso.</p></div></div>
-  ${['lancar','metas'].map(k=>{ const t=k==='lancar'?['➕','Lançar vendas','Importar relatórios, lançar a venda e a perda de cada dia, colar ou digitar valores']:['🎯','Metas do mês','Meta da loja e dos setores, meta de cada dia, criar mês, metas por departamento, datas especiais, teto de perda e importar planilhas']; return `<div class="card adm-cx" style="margin-bottom:12px;border:2px solid ${S.admAberto===k?'var(--dark)':'var(--line)'}"><div data-admcx="${k}" style="display:flex;align-items:center;gap:12px;cursor:pointer"><span style="font-size:26px">${t[0]}</span><div style="flex:1"><b style="font-size:17px">${t[1]}</b><div class="small muted">${t[2]}</div></div><span class="btn ${S.admAberto===k?'':'p'}" data-admseta="${k}">${S.admAberto===k?'Fechar ▾':'Abrir ▸'}</span></div><div id="admCx_${k}" class="${S.admAberto===k?'':'hide'}" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px"></div></div>`; }).join('')}
+  ${['lancar','metas'].map(k=>{ const t=k==='lancar'?['➕','Lançar vendas','Importar relatórios, lançar a venda e a perda de cada dia, colar ou digitar valores']:['🎯','Metas do mês','Meta da loja e dos setores, meta de cada dia, criar mês, '+((window.METAS_OCULTAR||{}).metasDepartamento?'':'metas por departamento, ')+'datas especiais, teto de perda e importar planilhas']; return `<div class="card adm-cx" style="margin-bottom:12px;border:2px solid ${S.admAberto===k?'var(--dark)':'var(--line)'}"><div data-admcx="${k}" style="display:flex;align-items:center;gap:12px;cursor:pointer"><span style="font-size:26px">${t[0]}</span><div style="flex:1"><b style="font-size:17px">${t[1]}</b><div class="small muted">${t[2]}</div></div><span class="btn ${S.admAberto===k?'':'p'}" data-admseta="${k}">${S.admAberto===k?'Fechar ▾':'Abrir ▸'}</span></div><div id="admCx_${k}" class="${S.admAberto===k?'':'hide'}" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px"></div></div>`; }).join('')}
   <div class="grid kpis">
     <div class="kpi hero"><div class="l">Usuários</div><div class="v">${us.length}</div><div class="d">${enc.length} encarregado(s) · ${us.length-enc.length} gerente(s)</div></div>
     <div class="kpi"><div class="l">Entraram nos últimos 7 dias</div><div class="v">${ativos.length}</div><div class="d">${nunca.length?`${nunca.length} nunca entrou`:'todos já entraram'}</div></div>

@@ -20,8 +20,8 @@ function renderHoje(app, doc){
         <div><span>Mês até ${fD(ult)}</span><b style="color:${cor(pAte)}">${pAte!=null?pctBR(pAte,0):'—'}</b><small>da meta até a data · falta ${brl0(falta)} no mês</small></div>
         <div><span>Perda no mês</span><b>${brl0(s.perda)}</b><small class="hj-teto">${s.real?pctBR(s.perda/s.real,2)+' da venda':''}</small></div>
       </div>
-      <div class="hj-2">
-        <div><div class="hj-t">📝 Plano de ação</div><div class="hj-acoes small muted">carregando…</div></div>
+      <div class="hj-2"${(window.METAS_OCULTAR||{}).planoAcao?' style="grid-template-columns:1fr"':''}>
+        ${(window.METAS_OCULTAR||{}).planoAcao?'':'<div><div class="hj-t">📝 Plano de ação</div><div class="hj-acoes small muted">carregando…</div></div>'}
         <div><div class="hj-t">🗑️ O que mais perdeu em ${fD(ult)}</div><div class="hj-perdas small muted">carregando…</div></div>
       </div></div>`;
   };
@@ -34,7 +34,7 @@ function renderHoje(app, doc){
   let nAtr=0;
   for(const s of meus){
     const box=app.querySelector(`.hj[data-sid="${s.id}"]`);
-    carregarAcoes(s.id).then(A=>{ const el=$('.hj-acoes',box); if(!el) return;
+    if(!(window.METAS_OCULTAR||{}).planoAcao) carregarAcoes(s.id).then(A=>{ const el=$('.hj-acoes',box); if(!el) return;
       const ab=A.filter(a=>a.status==='aberta').sort((a,b)=>(a.prazo||'9999').localeCompare(b.prazo||'9999'));
       const lim=isoOf(new Date(new Date(hoje+'T12:00:00').getTime()+3*864e5));
       const tag=a=> !a.prazo? '' : a.prazo<hoje? `<span class="hj-tag bad">atrasada (${fD(a.prazo)})</span>` : a.prazo===hoje? '<span class="hj-tag warn">vence hoje</span>' : a.prazo<=lim? `<span class="hj-tag warn">vence ${fD(a.prazo)}</span>` : `<span class="muted">até ${fD(a.prazo)}</span>`;
@@ -129,10 +129,10 @@ async function renderFechamento(app, doc){
       <div class="card"><h2>🏆 Venda: melhores e piores</h2><div class="fc-2"><div><div class="hj-t">Melhores</div><div class="dsm-pl small">${melhores.map(linhaS).join('')}</div></div><div><div class="hj-t">Mais abaixo</div><div class="dsm-pl small">${piores.map(linhaS).join('')}</div></div></div></div>
       <div class="card"><h2>🗑️ Perda contra o mês passado</h2>${dPerda.length?`<div class="fc-2"><div><div class="hj-t">Melhorou</div><div class="dsm-pl small">${melhorouP.map(linhaP).join('')||'<span class="muted">nenhum</span>'}</div></div><div><div class="hj-t">Piorou</div><div class="dsm-pl small">${piorouP.map(linhaP).join('')||'<span class="muted">nenhum</span>'}</div></div></div><p class="small muted" style="margin:6px 0 0">Diferença na % da venda, no mesmo período do mês passado.</p>`:'<p class="small muted">Sem dados do mês passado para comparar.</p>'}</div>
     </div>
-    <div class="card" style="margin-top:12px"><h2>📝 Plano de ação do mês</h2>
+    ${(window.METAS_OCULTAR||{}).planoAcao?'':`<div class="card" style="margin-top:12px"><h2>📝 Plano de ação do mês</h2>
       <p class="small" style="margin:0 0 8px"><b>${F.acoes.length}</b> ação(ões) criada(s) · <b style="color:var(--good)">${feitas.length} feita(s)</b> · ${abertas.length} em aberto${F.acoes.length-feitas.length-abertas.length?` · ${F.acoes.length-feitas.length-abertas.length} cancelada(s)`:''}</p>
       ${F.acoes.length?`<div class="dsm-pl small">${F.acoes.map(a=>`<div><span><b>${esc(a.produto)}</b> <span class="muted">${esc(a.setor)}</span><span class="muted" style="display:block">${esc(a.acao)}${a.resp?' · '+esc(a.resp):''}</span></span><span class="muted">${a.antes!=null&&a.agora!=null?`${brl0(a.antes)}/dia → ${brl0(a.agora)}/dia ${a.agora<a.antes?'<b style="color:var(--good)">▼</b>':'<b style="color:var(--bad)">▲</b>'}`:''}</span><b style="color:${a.status==='feita'?'var(--good)':a.status==='aberta'?'var(--warn)':'var(--muted)'}">${a.status}</b></div>`).join('')}</div>`:'<p class="small muted">Nenhuma ação criada neste mês.</p>'}
-    </div>
+    </div>`}
     <div class="card" style="margin-top:12px"><h2>📚 Fechamentos guardados</h2>
       ${salvos.length||true?`<div class="fc-wrap"><table class="fc-t ord"><thead><tr><th>Mês</th><th class="n">Vendido</th><th class="n">% da meta</th><th class="n">Perda</th><th class="n">% venda</th><th class="n m-hide">Trocas</th><th class="m-hide">Guardado em</th></tr></thead><tbody>
         ${[...(salvo?[]:[{mes:F.mes, dados:F, criado_em:null}]), ...salvos].map(x=>{ const l=x.dados.loja; return `<tr ${x.mes===F.mes?'class="fc-atual"':''}><td><b>${mesLabel(x.mes)}</b>${x.dados.completo?'':` <span class="muted small">(até ${fD(x.dados.ate)})</span>`}</td><td class="n">${brl0(l.real)}</td><td class="n">${pctBR(l.pMes,1)}</td><td class="n">${brl0(l.perda)}</td><td class="n">${pctBR(l.pPerda,2)}</td><td class="n m-hide">${l.trocas!=null?brl0(l.trocas):'—'}</td><td class="m-hide small muted">${x.criado_em?new Date(x.criado_em).toLocaleDateString('pt-BR'):'ainda não guardado'}</td></tr>`; }).join('')}
@@ -151,8 +151,8 @@ function relFechamento(F){
     secoes:[
       { titulo:'Setores', cols:[['Setor',100,'l'],['Meta',62,'r'],['Vendido',62,'r'],['% data',40,'r'],['vs. ano',44,'r'],['Perda',56,'r'],['% venda',42,'r'],['Teto',34,'r'],['Trocas',0,'r']],
         rows:F.setores.map(s=>[s.nome, brl0(s.meta), brl0(s.real), pctBR(s.pAte,0), v(s.real,s.realPa), brl0(s.perda), s.pPerda!=null?pctBR(s.pPerda,2):'—', s.teto!=null?s.teto.toLocaleString('pt-BR')+'%':'—', s.trocas!=null?brl0(s.trocas):'—']) },
-      { titulo:'Plano de ação do mês', cols:[['Produto',120,'l'],['Setor',70,'l'],['Ação',170,'l'],['Antes → agora (por dia)',90,'r'],['Situação',0,'l']],
-        rows:F.acoes.map(a=>[a.produto, a.setor, a.acao, a.antes!=null&&a.agora!=null?`${brl0(a.antes)} → ${brl0(a.agora)}`:'', a.status]), vazio:'Nenhuma ação criada neste mês.' } ] };
+      ...((window.METAS_OCULTAR||{}).planoAcao?[]:[{ titulo:'Plano de ação do mês', cols:[['Produto',120,'l'],['Setor',70,'l'],['Ação',170,'l'],['Antes → agora (por dia)',90,'r'],['Situação',0,'l']],
+        rows:F.acoes.map(a=>[a.produto, a.setor, a.acao, a.antes!=null&&a.agora!=null?`${brl0(a.antes)} → ${brl0(a.agora)}`:'', a.status]), vazio:'Nenhuma ação criada neste mês.' }]) ] };
 }
 
 /* ---------- relatório genérico: imprimir (computador) ou PDF (celular) ---------- */
