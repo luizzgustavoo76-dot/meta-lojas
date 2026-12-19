@@ -165,6 +165,7 @@ function renderPainel(app, doc){
   </div>
   <button class="btn m-only kpi-mais" data-kpimais>＋ Ver mais números</button>
   ${alertasPainel(doc, loja, setores)}
+  ${projecaoMesHtml(doc)}
   ${cardComparativos(comp, S.gerente?'loja':'')}
   ${S.gerente?cardRanking(doc, setores):''}
 
