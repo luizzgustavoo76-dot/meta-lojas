@@ -145,6 +145,7 @@ function renderPainel(app, doc){
     <div><h1>${S.gerente?mesLabel(doc.mes):`${esc(meusNomes)} — ${mesLabel(doc.mes)}`}</h1>${S.gerente?'':`<p class="sub" style="margin:0 0 2px">Painel ${doc.setores.length>1?'dos seus setores':'do seu setor'}</p>`}<p class="sub" style="margin:0">Acumulado até <b>${fDateL(S.cutoff)}</b> · ${loja.diasRest} dia(s) restante(s)</p></div>
     <div class="sp"></div>${cutoffSelect(doc)}
     ${S.gerente?'<button class="btn d-only" id="btnXlsx">⬇ Baixar Excel</button>':''}
+    ${S.gerente?'<button class="btn" id="btnRelMes" title="Fechamento da loja e dos setores em PDF, para mandar para a diretoria">📄 Relatório<span class="d-inl"> do mês</span></button>':''}
     ${S.gerente?'<a class="btn p" href="#lancar">＋ Lançar vendas</a>':''}
   </div>
   ${bannerFechamento(doc)}
@@ -207,6 +208,7 @@ function renderPainel(app, doc){
   app.querySelectorAll('th.sort').forEach(th=>th.onclick=()=>{ const k=th.dataset.k; if(S.sortKey===k) S.sortDir=-(S.sortDir||-1); else {S.sortKey=k;S.sortDir=k==='nome'?1:-1;} render(); });
   $('#chTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.chMode=b.dataset.c; render();});
   const bx=$('#btnXlsx'); if(bx) bx.onclick=()=>exportXlsx(doc);
+  const brm=$('#btnRelMes'); if(brm) brm.onclick=()=>relatorioMesPdf(doc);
   aplicarCelular(app);
   drawLojaChart(loja);
   drawRank(setores);

@@ -138,6 +138,7 @@ async function renderFechamento(app, doc){
   app.innerHTML=`<div class="row" style="align-items:flex-end;margin-bottom:12px;flex-wrap:wrap;gap:8px">
       <div><h1 style="margin:0">📋 Fechamento de ${mesLabel(F.mes)}</h1><p class="sub" style="margin:2px 0 0">${F.completo?'Mês completo':`<b>Parcial</b> até ${fD(F.ate)} · faltam ${F.diasRest} dia(s)`} · comparação com o mesmo período do mês passado e do ano passado</p></div>
       <div class="sp"></div>
+      <button class="btn" id="fcRel" title="Relatório da loja e dos setores, para mandar para a diretoria">📄 Relatório PDF</button>
       <button class="btn" id="fcImp">🖨️ <span class="d-inl">Imprimir</span><span class="m-inl">PDF</span></button>
       <button class="btn p" id="fcSalvar">${salvo?'Atualizar o fechamento guardado':'💾 Guardar fechamento'}</button>
     </div>
@@ -171,6 +172,7 @@ async function renderFechamento(app, doc){
     try{ await q(S.sb.from('fechamentos').upsert({mes:F.mes, dados:F, criado_por:S.user.id, criado_em:new Date().toISOString()})); toast('Fechamento guardado ✔'); renderFechamento(app, doc); }
     catch(e){ toast('Não consegui guardar: '+(e.message||e), 6000); b.disabled=false; } };
   $('#fcImp').onclick=()=>imprimirRelatorio(relFechamento(F));
+  $('#fcRel').onclick=()=>relatorioMesPdf(doc);
 }
 function relFechamento(F){
   const L=F.loja, v=(a,b)=> b? `${a>=b?'+':''}${pctBR(a/b-1,1)}` : '—';
