@@ -526,3 +526,9 @@ tr.cx-fut td,.cm-r.cx-fut{background:#f7f6f2} tr.cx-fut td{color:var(--muted)}
   .hs-mais{padding:12px;font-size:15px}
 }
 
+/* setores vs. ano passado */
+.yoy-bar{position:relative;height:10px;background:#f1ede6;border-radius:5px;min-width:110px}
+.yoy-bar::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#bbb}
+.yoy-bar i{position:absolute;top:0;bottom:0;border-radius:5px}
+.yoy-tabs button{white-space:nowrap}
+@media (max-width:700px){ .yoy-tabs{width:100%;display:flex} .yoy-tabs button{flex:1} }

@@ -166,6 +166,7 @@ function renderPainel(app, doc){
   ${alertasPainel(doc, loja, setores)}
   ${projecaoMesHtml(doc)}
   ${cardComparativos(comp, S.gerente?'loja':'')}
+  ${cardAnoPassadoSetores(doc)}
   ${S.gerente?cardRanking(doc, setores):''}
 
   <div class="grid two" style="margin-top:12px">
