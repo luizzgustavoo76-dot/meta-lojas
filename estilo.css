@@ -481,3 +481,30 @@ tr.cx-fut td,.cm-r.cx-fut{background:#f7f6f2} tr.cx-fut td{color:var(--muted)}
 .pt-tab td,.pt-tab th{white-space:nowrap} .pt-tab td:first-child{white-space:normal;min-width:170px} .pt-tab td .pp-v{white-space:nowrap}
 .pt-tab td:first-child,.pt-tab th:first-child{position:sticky;left:0;background:var(--card,#fff);z-index:1} @media(max-width:700px){.pt-tab td:first-child{min-width:130px;max-width:150px}}
 .pm-tab td,.pm-tab th{padding-left:6px;padding-right:6px} @media(max-width:700px){.pm-tab{font-size:13px}.pm-tab td:first-child{min-width:120px}}
+/* tela Hoje simples do encarregado: Meta de hoje · Como estou · O que caiu */
+.hs-top h1{margin:0}.hs-top .sub{margin:2px 0 0}
+.hs{margin-top:12px}
+.hs-nome{margin:0 0 10px}
+.hs-g{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.hs-b{border:1px solid var(--line);border-left:5px solid var(--dark);border-radius:12px;padding:12px 14px;background:#fff;min-width:0}
+.hs-b.hs-good{border-left-color:var(--good)}.hs-b.hs-warn{border-left-color:var(--warn)}.hs-b.hs-bad{border-left-color:var(--bad)}
+.hs-l{font-size:14px;font-weight:700;color:var(--ink2)}
+.hs-v{font-size:34px;font-weight:800;line-height:1.15;margin:2px 0 4px;font-family:'Barlow Condensed',sans-serif}
+.hs-v small{font-size:15px;font-weight:600;color:var(--ink2);font-family:'Barlow',sans-serif}
+.hs-good .hs-v{color:var(--good)}.hs-warn .hs-v{color:var(--warn)}.hs-bad .hs-v{color:var(--bad)}
+.hs-s{font-size:14px;color:var(--ink2);margin-top:3px}
+.hs-bar{height:10px;border-radius:99px;background:#eee9e0;overflow:hidden;margin:4px 0 6px}
+.hs-bar i{display:block;height:100%;background:var(--dark);border-radius:99px}
+.hs-good .hs-bar i{background:var(--good)}.hs-warn .hs-bar i{background:var(--warn)}.hs-bad .hs-bar i{background:var(--bad)}
+.hs-q{font-size:14px;margin-top:4px}
+.hs-ql>div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line)}
+.hs-ql>div:last-child{border-bottom:0}
+.hs-ql span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hs-ql b{color:var(--bad)}.hs-ql small{color:var(--ink2);font-size:12.5px;min-width:62px;text-align:right}
+.hs-mais{display:block;text-align:center;margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:10px;font-weight:600;text-decoration:none;color:var(--ink)}
+@media (max-width:760px){
+  .hs-g{grid-template-columns:1fr;gap:10px}
+  .hs{padding:12px}
+  .hs-v{font-size:38px}
+  .hs-mais{padding:12px;font-size:15px}
+}
