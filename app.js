@@ -740,7 +740,42 @@ async function exportXlsx(doc){
 /* ===================== Supabase: leitura ===================== */
 const pad2 = n => String(n).padStart(2,'0');
 function fimDoMes(m){ const ds=diasDoMes(m); return ds[ds.length-1]; }
-async function q(promise){ const { data, error } = await promise; if(error) throw error; return data; }
+async function q(promise){
+  let { data, error } = await promise;
+  // sessão caiu no meio do uso (ex.: saiu em outra aba): pede a senha aqui mesmo e tenta de novo, sem perder o que estava na tela
+  if(error && erroDeSessao(error) && promise && typeof promise.then==='function' && !(promise instanceof Promise) && await recuperarSessao()) ({ data, error } = await promise);
+  if(error) throw error; return data; }
+function erroDeSessao(e){ return e && (e.code==='42501' || +e.status===401 || /row-level security|JWT|not authorized|permission denied/i.test(e.message||'')); }
+// confere se a sessão ainda existe neste navegador antes de gravar; se caiu, pede para entrar de novo
+async function garantirSessao(){ if(!S.user) return true; let s=null; try{ s=(await S.sb.auth.getSession())?.data?.session||null; }catch(_){ } return s ? true : await pedirLoginDeNovo(); }
+async function recuperarSessao(){
+  if(!S.user) return false;
+  let s=null; try{ s=(await S.sb.auth.getSession())?.data?.session||null; }catch(_){ }
+  if(s){ try{ const u=await S.sb.auth.getUser(); if(!u.error && u.data?.user) return false; }catch(_){ return false; } } // sessão boa: é falta de permissão de verdade
+  return await pedirLoginDeNovo();
+}
+function pedirLoginDeNovo(){
+  if(S._reLogin) return S._reLogin;
+  S._reLogin=new Promise(res=>{
+    const d=document.createElement('div'); d.className='modal-bg'; d.style.zIndex='120';
+    d.innerHTML=`<div class="modal" style="max-width:420px"><h2>Entre de novo para salvar</h2>
+      <p class="small">A conexão com sua conta caiu neste navegador (por exemplo, saiu do site em outra aba). <b>O que você importou continua aqui</b>: digite a senha e o site salva em seguida.</p>
+      <form id="rlF"><label class="f">E-mail<input id="rlE" type="email" autocomplete="username" required></label>
+      <label class="f">Senha<input id="rlS" type="password" autocomplete="current-password" required></label>
+      <div id="rlErr" class="note err small hide" style="margin-bottom:10px"></div>
+      <div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn" id="rlN">Cancelar</button><button class="btn p" id="rlY">Entrar e salvar</button></div></form></div>`;
+    document.body.appendChild(d);
+    const fim=ok=>{ d.remove(); S._reLogin=null; res(ok); };
+    d.querySelector('#rlE').value=S.user?.email||''; setTimeout(()=>d.querySelector('#rlS').focus(),50);
+    d.querySelector('#rlN').onclick=()=>fim(false);
+    d.querySelector('#rlF').onsubmit=async e=>{ e.preventDefault(); const er=d.querySelector('#rlErr'), b=d.querySelector('#rlY'); er.classList.add('hide'); b.disabled=true;
+      const { data, error } = await S.sb.auth.signInWithPassword({ email:d.querySelector('#rlE').value.trim(), password:d.querySelector('#rlS').value });
+      if(error){ er.textContent=/invalid/i.test(error.message)?'E-mail ou senha incorretos.':error.message; er.classList.remove('hide'); b.disabled=false; return; }
+      if(data?.user?.id!==S.user.id){ location.reload(); return; } // entrou com outra conta: recarrega tudo
+      try{ marcarAtividade(); }catch(_){ } fim(true); };
+  });
+  return S._reLogin;
+}
 async function todasLinhas(builder){ // paginação (o Supabase devolve no máximo 1000 linhas por vez)
   const out=[]; for(let i=0;;i+=1000){ const d=await q(builder().range(i,i+999)); out.push(...d); if(d.length<1000) break; } return out;
 }
@@ -1151,6 +1186,7 @@ function formBalanco(b){
       const row={ setor_id:setor, data, periodo_inicio:ini, valor_perda:round2(Math.abs(valor)), observacao:obs||null };
       if(f){ const r=leitura? await leitura : null; row.analise = r?.analise || null; }
       if(f){ const path=`${setor}/${Date.now()}-${nomeArquivoSeguro(f.name)}`;
+        if(!(await garantirSessao())) throw new Error('é preciso entrar de novo para salvar');
         const { error } = await S.sb.storage.from('balancos').upload(path, f, { upsert:false, contentType:f.type||undefined }); if(error) throw error;
         row.arquivo_path=path; row.arquivo_nome=f.name;
         if(b?.arquivo_path) await S.sb.storage.from('balancos').remove([b.arquivo_path]); }
@@ -1319,6 +1355,8 @@ async function iniciarSessao(){
   window.addEventListener('hashchange',()=>{ if(S.loaded) route(); });
   $('#selMes').addEventListener('change',e=>trocarMes(e.target.value));
   S.sb.auth.onAuthStateChange((ev)=>{ if(ev==='SIGNED_OUT' && !S._saindo){ S.loaded=false; telaLogin(); } });
+  // a sessão foi apagada por outra aba sem aviso: pede a senha aqui antes que alguma gravação falhe
+  window.addEventListener('storage',e=>{ if(e.key && e.key.startsWith('sb-') && /auth-token$/.test(e.key) && e.newValue==null) setTimeout(()=>{ if(S.loaded && !S._saindo) garantirSessao(); },400); });
   iniciarSessao();
 })();
 

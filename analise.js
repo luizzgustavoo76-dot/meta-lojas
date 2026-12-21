@@ -350,6 +350,7 @@ async function importarRelatorioVendas(f, setorAtual, opts={}){
     $('#mY',m).disabled=true; $('#mY',m).textContent='Salvando…';
     try{
       let rel=null;
+      if(!(await garantirSessao())) throw new Error('é preciso entrar de novo para salvar');
       { const path=`${r.periodo.ini}_${r.periodo.fim}/${Date.now()}-${nomeArquivoSeguro(f.name)}`;
         const up=await S.sb.storage.from('relatorios').upload(path, f, {upsert:false, contentType:f.type||undefined});
         rel=((await q(S.sb.from('relatorios_venda').insert({ periodo_inicio:r.periodo.ini, periodo_fim:r.periodo.fim, arquivo_nome:f.name, arquivo_path:up.error?null:path, cupons:r.cupons, total_venda:r.venda, total_sistema:r.totalGeral?.venda ?? null, tipo:r._bandeja?'bandeja':'vendas' }).select('id')))||[])[0]||null; }
