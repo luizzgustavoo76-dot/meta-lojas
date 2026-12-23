@@ -50,26 +50,40 @@ function preverEstouro(A, dia, H, agora){
 function secoesEstouro(E){
   const h=ptHm(E.H), junto=t=>t.replace(/ /g,'\u00a0'); // não quebra a linha: a folha cabe em uma página
   const setor=x=>junto(ptNome(x.setor)), bat=x=>junto(x.v.map(ptHm).join(' '));
-  const cols=ult=>[['Funcionário',150,'l'],['Estoura às',44,'r'],[ult,36,'r'],['Motivo',106,'l'],['Setor',82,'l'],['Batidas',0,'l']];
+  const cols=ult=>[['Funcionário',150,'l'],['Sair até',44,'r'],[ult,36,'r'],['Motivo',106,'l'],['Setor',82,'l'],['Batidas',0,'l']];
   const linha=x=>[x.n, ptHm(x.t), ptH(Math.abs(x.passa)), junto(x.motivo), setor(x), bat(x)];
   const s=[];
   if(E.extra2h.length) s.push({ titulo:`ATENÇÃO: passa de 2h extras até ${h} — ${E.extra2h.length}`, cols:cols('Passa'), rows:E.extra2h.map(linha) });
   s.push({ titulo:`Estoura até ${h} — ${E.estoura.length}`, cols:cols('Passa'), rows:E.estoura.map(linha), vazio:E.extra2h.length?'Mais ninguém.':'Ninguém que está trabalhando estoura até esse horário.' });
   s.push({ titulo:`No almoço: estoura até ${h} depois de voltar — ${E.almoco.length}`,
-    cols:[['Funcionário',150,'l'],['Estoura às',44,'r'],['Passa',36,'r'],['Saiu',36,'r'],['Volta',36,'r'],['Setor',82,'l'],['Obs.',0,'l']],
+    cols:[['Funcionário',150,'l'],['Sair até',44,'r'],['Passa',36,'r'],['Saiu',36,'r'],['Volta',36,'r'],['Setor',82,'l'],['Obs.',0,'l']],
     rows:E.almoco.map(x=>[x.n, ptHm(x.t), ptH(x.passa), ptHm(x.v[x.v.length-1]), ptHm(x.volta), setor(x), x.atrasado?'não voltou ainda':'volta com 2h']), vazio:'Ninguém.' });
   s.push({ titulo:`Perto: estouraria até ${ptHm(E.H+PT_EST_PERTO)} — ${E.perto.length}`, cols:cols('Faltam'), rows:E.perto.map(linha), vazio:'Ninguém.' });
   return s;
 }
 function velhoEstouro(A, agora){ return !A.gerado || A.gerado.dia!==agora.dia || agora.min-A.gerado.min>30; }
+/* folha para entregar: uma por setor, com "Sair até" em letra grande, quadradinho de avisado e espaço para visto */
+function partesEstouro(E){
+  const h=ptHm(E.H), G=['extra2h','estoura','almoco','perto'], sem='Sem setor na escala';
+  const nomes=[...new Set(G.flatMap(k=>E[k].map(x=>x.setor||'')))].sort((a,b)=>(!a)-(!b) || a.localeCompare(b)); // sem setor vai por último
+  const cols=ult=>[['Sair até',52,'l','g'],['Funcionário',158,'l'],[ult,36,'r'],['Motivo',128,'l'],['Avisado',40,'l','cx'],['Visto',0,'l','lin']];
+  const linha=x=>[ptHm(x.t), x.n, ptH(Math.abs(x.passa)), x.motivo, '', ''];
+  const alm=x=>[ptHm(x.t), x.n, ptH(x.passa), x.atrasado?`saiu ${ptHm(x.v[x.v.length-1])}, não voltou ainda`:`almoço: volta até ${ptHm(x.volta)}`, '', ''];
+  return nomes.map(st=>{ const d=k=>E[k].filter(x=>(x.setor||'')===st), s=[];
+    const pos=(k,titulo,ult,fn)=>{ const l=d(k); if(l.length) s.push({ titulo:`${titulo} — ${l.length}`, alta:true, cols:cols(ult), rows:l.map(fn) }); };
+    pos('extra2h',`ATENÇÃO: passa de 2h extras até ${h}`,'Passa',linha);
+    pos('estoura',`Estoura até ${h}`,'Passa',linha);
+    pos('almoco',`No almoço: estoura até ${h} depois de voltar`,'Passa',alm);
+    pos('perto',`Perto: estouraria até ${ptHm(E.H+PT_EST_PERTO)}`,'Faltam',linha);
+    return { setor:st?ptNome(st):sem, secoes:s }; });
+}
 function relEstouro(A, E, agora){
   const h=ptHm(E.H), ger=A.gerado?.dia===agora.dia? ptHm(A.gerado.min) : 'outro dia', velho=velhoEstouro(A, agora);
-  return { arquivo:`estoura-ponto-${agora.dia}-${h.replace(':','h')}`, titulo:`Quem estoura o ponto até ${h}`,
-    sub:`${fD(agora.dia)} · impresso às ${ptHm(agora.min)} · batidas até o arquivo das ${ger}${velho?' — ATENÇÃO: arquivo velho, abra um novo':''}`,
-    kpis:[['Estoura até '+h, String(E.extra2h.length+E.estoura.length), E.extra2h.length?`${E.extra2h.length} com mais de 2h extras`:'trabalhando agora'],
-      ['No almoço, estoura', String(E.almoco.length), 'se voltar com 2h'], ['Perto', String(E.perto.length), `até ${ptHm(E.H+PT_EST_PERTO)}`],
-      ['Ainda sem batida', String(E.semBatida.length), 'fora desta lista']],
-    secoes:secoesEstouro(E) };
+  const titulo=`Quem estoura o ponto até ${h}`;
+  const sub=`${fD(agora.dia)} · impresso às ${ptHm(agora.min)} · batidas até ${ger}${velho?' — ARQUIVO VELHO, abra um novo':''}`;
+  const partes=partesEstouro(E).map(p=>({ titulo:`${p.setor}: sair até que horas`, sub:`Até ${h} · ${sub}`, secoes:p.secoes }));
+  if(!partes.length) partes.push({ titulo, sub, secoes:[{ titulo:'Ninguém', cols:[], rows:[], vazio:'Ninguém que está trabalhando estoura até esse horário, nem nos 30 minutos seguintes.' }] });
+  return { arquivo:`estoura-ponto-${agora.dia}-${h.replace(':','h')}`, titulo, partes };
 }
 
 function campoEstouro(){
@@ -79,7 +93,7 @@ function campoEstouro(){
 function cartaoEstouro(A, dia){
   if(!S.ptEstAberto) return '';
   const agora=ptAgoraBR(), E=preverEstouro(A, dia, S.ptEst??18*60, agora.min);
-  const tab=s=>`<h3 style="margin:14px 0 4px;font-size:15px">${esc(s.titulo)}</h3>${s.rows.length?`<div class="fc-wrap"><table class="fc-t"><thead><tr>${s.cols.map(c=>`<th class="${c[2]==='r'?'n':''}">${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r=>`<tr>${r.map((v,i)=>`<td class="${s.cols[i][2]==='r'?'n':''}"${i===0?' style="white-space:normal;min-width:120px"':''}>${i===0||s.cols[i][0]==='Estoura às'?`<b>${esc(v)}</b>`:esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:`<div class="small muted">${esc(s.vazio||'')}</div>`}`;
+  const tab=s=>`<h3 style="margin:14px 0 4px;font-size:15px">${esc(s.titulo)}</h3>${s.rows.length?`<div class="fc-wrap"><table class="fc-t"><thead><tr>${s.cols.map(c=>`<th class="${c[2]==='r'?'n':''}">${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r=>`<tr>${r.map((v,i)=>`<td class="${s.cols[i][2]==='r'?'n':''}"${i===0?' style="white-space:normal;min-width:120px"':''}>${i===0||s.cols[i][0]==='Sair até'?`<b>${esc(v)}</b>`:esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:`<div class="small muted">${esc(s.vazio||'')}</div>`}`;
   return `<div class="card" id="ptEstCard" style="margin-bottom:12px"><h2>⏰ Quem estoura o ponto até ${ptHm(E.H)}</h2>
     <p class="small muted" style="margin-top:-4px">Se não bater a saída antes. Conta a jornada do dia sem tolerância e 6h seguidas sem pausa. ${A.gerado?.dia===agora.dia?`Batidas até o arquivo das <b>${ptHm(A.gerado.min)}</b>.`:'Nenhum arquivo do relógio de hoje.'}</p>
     ${velhoEstouro(A, agora)?'<div class="note warn">⚠️ O arquivo do relógio não é recente. Abra um novo antes de imprimir: quem já saiu ou voltou do almoço depois dele aparece errado.</div>':''}
