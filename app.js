@@ -146,6 +146,7 @@ function renderPainel(app, doc){
     <div class="sp"></div>${cutoffSelect(doc)}
     ${S.gerente?'<button class="btn d-only" id="btnXlsx">⬇ Baixar Excel</button>':''}
     ${S.gerente?'<button class="btn" id="btnRelMes" title="Fechamento da loja e dos setores em PDF, para mandar para a diretoria">📄 Relatório<span class="d-inl"> do mês</span></button>':''}
+    ${S.gerente && doc.mes>=todayIso().slice(0,7)?'<button class="btn" id="btnMetasDia" title="Imprimir a meta do dia e quanto falta no mês, um papel por setor">🎯 Metas do dia</button>':''}
     ${S.gerente?'<a class="btn p" href="#lancar">＋ Lançar vendas</a>':''}
   </div>
   ${bannerFechamento(doc)}
@@ -209,6 +210,7 @@ function renderPainel(app, doc){
   $('#chTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.chMode=b.dataset.c; render();});
   const bx=$('#btnXlsx'); if(bx) bx.onclick=()=>exportXlsx(doc);
   const brm=$('#btnRelMes'); if(brm) brm.onclick=()=>relatorioMesPdf(doc);
+  const bmd=$('#btnMetasDia'); if(bmd) bmd.onclick=()=>dialogoMetasDia(doc);
   aplicarCelular(app);
   drawLojaChart(loja);
   drawRank(setores);
