@@ -135,6 +135,12 @@ function corrigirPonto(pis, dia, A, depois){
 const ehArquivoPonto = f => /^AFD.*\.txt$/i.test(f?.name||'');
 
 /* analisa um dia: devolve pessoas, alertas, extras etc. */
+/* quem ainda não almoçou vai almoçar? Com escala: sim, se entrou antes do horário de almoço dela.
+   Sem escala: sim, se a jornada com almoço termina até 1h depois do fechamento. Domingo não tem almoço. */
+function ptVaiAlmocar(ini, J, esc, dom, FECH){
+  if(dom) return false;
+  return esc?.alm_ini!=null ? ini<esc.alm_ini : ini+J+PT.almMin<=FECH+60;
+}
 function conferirDia(A, dia, NOW, passado){
   const dom = new Date(dia+'T12:00:00Z').getUTCDay()===0;
   const FECH = dom? PT.fechDom : PT.fech;
@@ -195,12 +201,12 @@ function conferirDia(A, dia, NOW, passado){
          - dia normal → previsão já contando as 2h de almoço, e avisa até que horas precisa almoçar */
       if(!apr && !intervalos.length && prev-ini>PT.cont){
         const lim=ini+PT.cont-PT.tol;
-        if(dom || FECH-ini < J+PT.almMin){ prev=Math.min(prev, lim); P.prevObs=`sem almoço: 6h menos ${PT.tol} min`; }
+        if(!ptVaiAlmocar(ini,J,esc,dom,FECH)){ prev=Math.min(prev, lim); P.prevObs=`sem almoço: 6h menos ${PT.tol} min`; }
         else { prev=ini+(J-trab)+PT.almMax; P.prevObs=`com 2h de almoço · almoçar até ${ptHm(lim)}`; }
       }
       P.st='trab'; P.prev=prev; P.agoraTrab=agoraTrab;
       /* se ficar até o fechamento: quem ainda não almoçou (e tem jornada com almoço) vai tirar as 2h de almoço no meio */
-      const almPend = (!apr && !intervalos.length && !dom && FECH-ini >= J+PT.almMin) ? PT.almMax : 0;
+      const almPend = (!apr && !intervalos.length && ptVaiAlmocar(ini,J,esc,dom,FECH)) ? PT.almMax : 0;
       P.saldoFech = trab+(FECH-ini)-almPend-J;
       P.txt=`trabalhando · ${ptH(agoraTrab)} no dia · ${ptH(trecho)} seguidas${!intervalos.length && !apr && J>PT.cont && agoraTrab<J?' · ainda não almoçou':''}`;
       if(apr){
