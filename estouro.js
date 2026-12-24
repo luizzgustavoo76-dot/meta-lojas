@@ -25,7 +25,7 @@ function preverEstouro(A, dia, H, agora){
     } else if(p.intervalos.length){ tJ=ult+(p.J-p.trab); t6=ult+PT.cont;
     } else {
       /* ainda sem almoço no arquivo: se ele ainda vai acontecer, conta 2h; se já devia ter saído, vale o limite de 6h */
-      const temAlm = !R.dom && (p.esc?.alm_ini!=null || p.v[0]<12*60);
+      const temAlm = ptVaiAlmocar(ult, p.J, p.esc, R.dom, R.FECH);
       const devia = p.esc?.alm_ini ?? ult+PT.cont-PT.aviso;
       x.semAlmoco=temAlm;
       tJ=ult+(p.J-p.trab)+(temAlm?PT.almMax:0);
