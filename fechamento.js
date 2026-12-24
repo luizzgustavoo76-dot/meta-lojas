@@ -186,34 +186,38 @@ function relFechamento(F){
 }
 
 /* ---------- relatório genérico: imprimir (computador) ou PDF (celular) ---------- */
+/* R.partes = várias folhas num relatório só (cada uma começa em página nova).
+   Coluna com 4º item: 'g' = letra grande, 'cx' = quadradinho para marcar à caneta, 'lin' = espaço em branco para escrever. */
 function imprimirRelatorio(R){
   if(usarPdfFolha()) return pdfRelatorio(R);
-  const html=`<div class="fi"><div class="fi-h"><div><div class="fi-loja">Bom Dia São Luiz · Araruna</div><h1>${esc(R.titulo)}</h1><div class="fi-sub">${esc(R.sub)}</div></div><img src="logo.png" alt=""></div>
-    <div class="fi-k">${R.kpis.map(k=>`<div><span>${esc(k[0])}</span><b>${esc(k[1])}</b><small>${esc(k[2]||'')||'&nbsp;'}</small></div>`).join('')}</div>
-    ${R.secoes.map(s=>`<h2>${esc(s.titulo)}</h2>${s.rows.length?`<table><thead><tr>${s.cols.map(c=>`<th class="${c[2]==='r'?'n':''}">${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r=>`<tr>${r.map((x,i)=>`<td class="${s.cols[i][2]==='r'?'n':''}">${esc(String(x??''))}</td>`).join('')}</tr>`).join('')}</tbody></table>`:`<p class="fi-vazio">${esc(s.vazio||'—')}</p>`}`).join('')}</div>`;
+  const cls=c=>[c[2]==='r'?'n':'', c[3]?'fi-'+c[3]:''].filter(Boolean).join(' ');
+  const html=(R.partes||[R]).map(R=>`<div class="fi"><div class="fi-h"><div><div class="fi-loja">Bom Dia São Luiz · Araruna</div><h1>${esc(R.titulo)}</h1><div class="fi-sub">${esc(R.sub)}</div></div><img src="logo.png" alt=""></div>
+    ${R.kpis?.length?`<div class="fi-k">${R.kpis.map(k=>`<div><span>${esc(k[0])}</span><b>${esc(k[1])}</b><small>${esc(k[2]||'')||'&nbsp;'}</small></div>`).join('')}</div>`:''}
+    ${R.secoes.map(s=>`<h2>${esc(s.titulo)}</h2>${s.rows.length?`<table${s.alta?' class="fi-alta"':''}><thead><tr>${s.cols.map(c=>`<th class="${c[2]==='r'?'n':''}"${s.alta&&c[1]?` style="width:${c[1]}pt"`:''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r=>`<tr>${r.map((x,i)=>`<td class="${cls(s.cols[i])}">${s.cols[i][3]==='cx'?'<i></i>':esc(String(x??''))}</td>`).join('')}</tr>`).join('')}</tbody></table>`:`<p class="fi-vazio">${esc(s.vazio||'—')}</p>`}`).join('')}</div>`).join('');
   let el=document.getElementById('folhaImp'); if(!el){ el=document.createElement('div'); el.id='folhaImp'; document.body.appendChild(el); }
   el.innerHTML=html; document.body.classList.add('imprimindo');
   const fim=()=>{ document.body.classList.remove('imprimindo'); window.removeEventListener('afterprint', fim); }; window.addEventListener('afterprint', fim);
   const img=el.querySelector('img'), vai=()=>setTimeout(()=>window.print(),50); if(img && !img.complete){ img.onload=vai; img.onerror=vai; } else vai();
 }
-async function gerarPdfRelatorio(R){
+async function gerarPdfRelatorio(rel){
   const {PDFDocument, StandardFonts, rgb}=window.PDFLib;
   const pdf=await PDFDocument.create(), R0=await pdf.embedFont(StandardFonts.Helvetica), B=await pdf.embedFont(StandardFonts.HelveticaBold);
   const W=595.28, H=841.89, M=32, cinza=rgb(.33,.33,.33), linha=rgb(.8,.8,.8), preto=rgb(.07,.07,.07), verm=rgb(.84,.12,.15);
   let png=null; try{ png=await pdf.embedPng(await (await fetch('logo.png')).arrayBuffer()); }catch(_){ }
-  let pg, y;
+  let pg, y, R=rel;
   const safe=(t,f)=>{ let o=''; for(const ch of String(t??'').replace(/[−–]/g,'-').replace(/≈/g,'~').replace(/→/g,'->').replace(/[▲]/g,'+').replace(/[▼]/g,'-').replace(/[   ]/g,' ')){ try{ f.widthOfTextAtSize(ch,10); o+=ch; }catch(_){ o+=''; } } return o; };
   const fit=(t,f,z,w)=>{ t=safe(t,f); if(f.widthOfTextAtSize(t,z)<=w) return t; while(t.length>1 && f.widthOfTextAtSize(t+'…',z)>w) t=t.slice(0,-1); return t+'…'; };
   const txt=(t,x,yy,{f=R0,z=10,c=preto,w=null,dir='l'}={})=>{ const s=w? fit(t,f,z,w) : safe(t,f); const tw=f.widthOfTextAtSize(s,z); pg.drawText(s,{x:dir==='r'?x-tw:x, y:yy, size:z, font:f, color:c}); };
   const hl=(yy,x1=M,x2=W-M,t=.6,c=linha)=>pg.drawLine({start:{x:x1,y:yy},end:{x:x2,y:yy},thickness:t,color:c});
   const novaPag=(primeira)=>{ pg=pdf.addPage([W,H]); y=H-M;
     if(primeira){ if(png){ const h=46, w=png.width/png.height*h; pg.drawImage(png,{x:W-M-w,y:y-h,width:w,height:h}); }
-      txt('Bom Dia São Luiz · Araruna', M, y-9, {z:9,c:cinza}); txt(R.titulo, M, y-29, {f:B,z:18}); txt(R.sub, M, y-43, {z:9,c:cinza}); y-=54; hl(y,M,W-M,2.5,verm); y-=8; }
+      txt('Bom Dia São Luiz · Araruna', M, y-9, {z:9,c:cinza}); txt(R.titulo, M, y-29, {f:B,z:18}); txt(R.sub, M, y-43, {z:9,c:cinza,w:W-2*M-60}); y-=54; hl(y,M,W-M,2.5,verm); y-=8; }
     else { txt(R.titulo+' (continuação)', M, y-10, {f:B,z:11,c:cinza}); y-=22; } };
+  for(R of (rel.partes||[rel])){
   novaPag(true);
   if(R.kpis?.length){ const n=R.kpis.length, kw=(W-2*M-6*(n-1))/n;
     R.kpis.forEach((k,i)=>{ const x=M+i*(kw+6); pg.drawRectangle({x,y:y-46,width:kw,height:46,borderColor:rgb(.7,.7,.7),borderWidth:.8}); txt(k[0],x+6,y-12,{z:8,c:cinza,w:kw-12}); txt(k[1],x+6,y-29,{f:B,z:14,w:kw-12}); if(k[2]) txt(k[2],x+6,y-40,{z:8,c:cinza,w:kw-12}); });
-    y-=62; }
+    y-=62; } else y-=10;
   for(const s of R.secoes){
     if(y<M+60) novaPag(false);
     txt(s.titulo, M, y, {f:B,z:12}); y-=14;
@@ -222,8 +226,14 @@ async function gerarPdfRelatorio(R){
     const cel=(i,t,yy,o={})=>{ const c=s.cols[i], w=c[1]||ultW; txt(t, c[2]==='r'? xs[i]+w : xs[i], yy, {...o, w, dir:c[2]}); };
     const cab=()=>{ s.cols.forEach((c,i)=>cel(i,c[0],y,{f:B,z:8,c:cinza})); y-=4; hl(y,M,W-M,1.2,rgb(.2,.2,.2)); y-=12; };
     cab();
-    for(const r of s.rows){ if(y<M+20){ novaPag(false); cab(); } r.forEach((v,i)=>cel(i,String(v??''),y,{z:9})); y-=5; hl(y); y-=12; }
+    for(const r of s.rows){ if(y<M+20){ novaPag(false); cab(); }
+      if(s.alta) y-=6;
+      r.forEach((v,i)=>{ const e=s.cols[i][3];
+        if(e==='cx') pg.drawRectangle({x:xs[i]+12,y:y-3,width:14,height:14,borderColor:preto,borderWidth:1});
+        else cel(i,String(v??''),y,e==='g'?{f:B,z:16}:{z:s.alta?10:9}); });
+      y-=s.alta?8:5; hl(y); y-=s.alta?14:12; }
     y-=10;
+  }
   }
   return await pdf.save();
 }
