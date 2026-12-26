@@ -42,8 +42,27 @@ function lerAFD(txt){
   if(!regs.length) return null;
   const desde=ptAddDia(maxDia,-62);
   for(const [pis,dia,hr] of regs){ if(dia<desde) continue; ((bat[pis]=bat[pis]||{})[dia]=bat[pis][dia]||[]).push(hr); }
-  const usados={}; for(const p in bat) usados[p]=nomes[p]||`PIS ${p}`;
+  const usados={}; for(const p in bat) usados[p]=nomes[p]||'';
   return { empresa, gerado, nomes:usados, bat, maxDia };
+}
+
+/* ---------- código do relógio no lugar do PIS/CPF ----------
+   O banco troca cada número por um código embaralhado (função codigos_ponto, com uma chave guardada no cofre do Supabase).
+   O número de verdade não vai para o banco nem fica em lugar nenhum: as tabelas do ponto guardam só o código. */
+async function ptCodigos(lista){
+  if(!lista.length) return {};
+  const {data,error}=await S.sb.rpc('codigos_ponto',{p_pis:lista});
+  if(error) throw error;
+  const o={}; for(const r of (data||[])) if(r && r.pis && /^c[0-9a-f]{15}$/.test(r.codigo||'')) o[r.pis]=r.codigo;
+  if(lista.some(p=>!o[p])) throw new Error('o banco não devolveu o código de todas as pessoas');
+  return o;
+}
+async function ptTrocaPis(A){
+  const cod=await ptCodigos(Object.keys(A.nomes));
+  const nomes={}, bat={};
+  for(const p in A.nomes) nomes[cod[p]]=A.nomes[p]||`SEM NOME ${cod[p].slice(-4)}`;
+  for(const p in A.bat) bat[cod[p]]=A.bat[p];
+  return {...A, nomes, bat};
 }
 
 /* ---------- banco: o ponto fica salvo (só o gerente vê) ---------- */
@@ -53,8 +72,11 @@ async function abrirArquivoPonto(f){
   busy('Lendo o arquivo do ponto…');
   try{
     const buf=await f.arrayBuffer(); const txt=new TextDecoder('iso-8859-1').decode(buf);
-    const A=lerAFD(txt);
+    let A=lerAFD(txt);
     if(!A){ closeModal(); toast('Esse arquivo não parece um AFD do relógio de ponto.', 6000); return false; }
+    busy('Protegendo os números do ponto…');
+    try{ A=await ptTrocaPis(A); }
+    catch(e){ closeModal(); toast('Não consegui proteger os números do ponto agora, então nada foi salvo. Confira a internet e tente de novo. ('+(e.message||e)+')', 8000); return false; }
     busy('Salvando as batidas…');
     const agoraIso=new Date().toISOString();
     const funcs=Object.entries(A.nomes).map(([pis,nome])=>({pis, nome, atualizado_em:agoraIso}));
