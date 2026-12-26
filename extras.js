@@ -3,7 +3,7 @@ async function carregarDatas(){
   try{ const r=await q(S.sb.from('datas_especiais').select('data,nome,tipo').order('data')); S.datas=new Map(r.map(x=>[x.data,x])); }catch(e){ S.datas=new Map(); }
 }
 const ICO_DATA = { feriado:'🎉', comercial:'🛍️', local:'📍' };
-function marcaData(k){ const d=S.datas?.get(k); return d ? ` <span class="dt-esp" title="${esc(d.nome)}">${ICO_DATA[d.tipo]||'🎉'} ${esc(d.nome)}</span>` : ''; }
+function marcaData(k){ const d=S.datas?.get(k); return (d ? ` <span class="dt-esp" title="${esc(d.nome)}">${ICO_DATA[d.tipo]||'🎉'} ${esc(d.nome)}</span>` : '')+(lojaFechada(k)?' <span class="dt-esp">🔒 Loja fechada</span>':''); }
 function datasNoPeriodo(ini, fim){ const out=[]; if(!S.datas) return out; for(const [k,d] of S.datas){ if(k>=ini && k<=fim) out.push({...d, k}); } return out; }
 const listaDatasTxt = ds => ds.map(d=>`${esc(d.nome)} (${fDateL(d.k)})`).join(', ');
 function notaDatas(ini, fim, refs){ // refs: [{rot, ini, fim}]
@@ -127,7 +127,7 @@ async function lancarPorRelatorio(r, f){
     const diasAntes=diasDoMes(mes).filter(k=>k>=ini && k<fim);
     for(const [sid,tot] of Object.entries(porSetor)){
       const ja=diasAntes.reduce((a,k)=>a+(+(doc.dias?.[k]?.vendas?.[sid])||0),0);
-      const faltam=diasAntes.filter(k=>doc.dias?.[k]?.vendas?.[sid]==null).length;
+      const faltam=diasAntes.filter(k=>doc.dias?.[k]?.vendas?.[sid]==null && !lojaFechada(k,doc)).length;
       vendas[sid]=round2(tot-ja); if(faltam || vendas[sid]<0) avisos.push(sid);
     }
     obs=`Relatório acumulado de ${fDate(ini)} a ${fDate(fim)}: a venda do dia ${fDate(fim)} = acumulado do relatório − o que já está lançado de ${fDate(ini)} a ${fDate(diasAntes[diasAntes.length-1]||ini)}.${avisos.length?' Os setores marcados têm dias anteriores sem lançamento ou deram negativo: confira.':''}`;

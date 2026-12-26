@@ -130,7 +130,8 @@ async function cardChecklist(app){
   if(!S.gerente) return; const head=app.querySelector('.row'); if(!head) return;
   const box=document.createElement('div'); box.id='ckBox'; head.after(box);
   box.innerHTML='<div class="card" style="margin-bottom:12px"><span class="spin"></span> Conferindo as importações…</div>';
-  const ontem=ontemIso();
+  await garantirMes(ontemIso().slice(0,7)).catch(()=>{});
+  const ontem=ultimoDiaCobrado(), fechados=fechadosRecentes(); // loja fechada ontem: cobra só até o último dia aberto
   const ult=async(t,extra)=>{ let b=S.sb.from(t).select('periodo_inicio,periodo_fim').order('periodo_fim',{ascending:false}).limit(1); if(extra) b=extra(b); return (await q(b))[0]||null; };
   // base do ano passado: procura exatamente o período do ano passado (antes olhava só 50 linhas do mês e às vezes não achava)
   const temLy=async(t,x)=>{ if(!x) return 3; /* 3 = ainda não tem o deste mês, então a base do ano passado não é cobrada */ const fLy=addAnos(x.periodo_fim,-1), iLy=addAnos(x.periodo_inicio,-1);
@@ -168,9 +169,10 @@ async function cardChecklist(app){
   if(!box.isConnected) return;
   const st=(ok,meio)=> ok?'<span style="color:var(--good);font-weight:700">✔</span>':meio?'<span style="color:var(--warn);font-weight:700">●</span>':'<span style="color:var(--bad);font-weight:700">✗</span>';
   const ate=x=>x?`até ${fD(x.periodo_fim)}`:'nada neste mês';
-  const falta=x=>!x? '' : x.periodo_fim<ontem? ` · falta ${diaSeg(x.periodo_fim)===ontem?'o dia '+fD(ontem).slice(0,5):'de '+fD(diaSeg(x.periodo_fim)).slice(0,5)+' a '+fD(ontem).slice(0,5)}` : '';
+  const faltaDe=u=>{ const de=abertoDesde(diaSeg(u), ontem); return ` · falta ${de===ontem?'o dia '+fD(ontem).slice(0,5):'de '+fD(de).slice(0,5)+' a '+fD(ontem).slice(0,5)}`; };
+  const falta=x=>x && x.periodo_fim<ontem? faltaDe(x.periodo_fim) : '';
   const linhas=[
-    [st(d.lv>=ontem), 'Venda do dia lançada', d.lv?`último dia: ${fD(d.lv)}${d.lv<ontem?` · falta ${diaSeg(d.lv)===ontem?'o dia '+fD(ontem).slice(0,5):'de '+fD(diaSeg(d.lv)).slice(0,5)+' a '+fD(ontem).slice(0,5)}`:''}`:'nenhum dia', 'Vendas por departamento, acumulado até ontem'],
+    [st(d.lv>=ontem), 'Venda do dia lançada', d.lv?`último dia: ${fD(d.lv)}${d.lv<ontem?faltaDe(d.lv):''}`:'nenhum dia', 'Vendas por departamento, acumulado até ontem'],
     [st(d.av?.periodo_fim>=ontem, !!d.av), 'Análise de vendas', ate(d.av)+falta(d.av), 'mesmo relatório (entra junto com a venda)'],
     [st(d.at?.periodo_fim>=ontem, !!d.at), 'Trocas por produto', ate(d.at)+falta(d.at), 'Relatório de trocas — perecíveis, mercearias, bebidas, limpeza e outros'],
     [st(d.ab?.periodo_fim>=ontem, !!d.ab), 'Embandeijados', ate(d.ab)+falta(d.ab), 'Vendas por classe (açougue e hortifrúti) — todo dia, como a venda'],
@@ -181,7 +183,7 @@ async function cardChecklist(app){
     [st(d.pq && d.pq.periodo_fim>=isoOf(new Date(Date.now()-15*864e5)), !!d.pq), 'Pesquisa de preço', d.pq? `nº ${d.pq.numero} de ${fD(d.pq.periodo_fim)}${d.pq.periodo_fim<isoOf(new Date(Date.now()-15*864e5))?' · mais de 15 dias, vale fazer outra':''}` : 'nenhuma pesquisa importada', 'Pesquisa de preços contra Mosoli e Tradição (a cada 15 dias)'],
     [st([d.avLy,d.apLy,d.abLy,d.atLy].every(v=>v>=2), [d.avLy,d.apLy,d.abLy,d.atLy].some(v=>v===1||v===2)), 'Base do ano passado', [['vendas',d.avLy,d.av],['perdas',d.apLy,d.ap],['embandeijados',d.abLy,d.ab],['trocas',d.atLy,d.at]].map(([n,v,x])=>`${n} ${v===3?'— (ainda sem o deste mês)':v===2?'✔':v===1?`● (falta ${x?fD(addAnos(x.periodo_inicio,-1))+' a '+fD(addAnos(x.periodo_fim,-1)):''})`:'✗'}`).join(' · '), 'para comparar: mesmo período do ano passado'],
     [st(d.cf && !d.cf.erros.length && (d.cf.periodoV||d.cf.periodoP), d.cf && d.cf.erros.length && d.cf.erros.every(x=>Math.abs(x.dif)<=Math.max(50,x.relatorio*0.005))), 'Conferência site × relatórios', d.cf? (d.cf.recomendar&&d.cf.recomendar.length? `tirar o relatório só do dia ${d.cf.recomendar.map(k=>fD(k).slice(0,5)).join(', ')} e importar` : d.cf.erros.length? d.cf.erros.slice(0,3).map(x=>`${nomeSetor(x.setor)} ${x.tipo} ${x.dif>0?'+':''}${brl0(x.dif)}`).join(' · ')+(d.cf.erros.length>3?` +${d.cf.erros.length-3}`:'') : (d.cf.periodoV||d.cf.periodoP?'tudo bate ✔':'sem relatório no mês')) : '—', 'toque em Conferir para ver setor por setor'],
-    ...(d.pt? [[st(d.pt.arq && d.pt.arq.ultimo_dia>=ontem && !d.pt.fal.length && !d.pt.bf.length, d.pt.arq && d.pt.arq.ultimo_dia>=ontem), 'Ponto de ontem conferido',
+    ...(d.pt? [[st(d.pt.arq && d.pt.arq.ultimo_dia>=ontem && !d.pt.fal.length && !d.pt.bf.length, d.pt.arq && d.pt.arq.ultimo_dia>=ontem), fechados.length?`Ponto de ${fD(ontem).slice(0,5)} conferido`:'Ponto de ontem conferido',
       !d.pt.arq ? 'nenhum arquivo do relógio aberto' : d.pt.arq.ultimo_dia<ontem ? `último arquivo do relógio até ${fD(d.pt.arq.ultimo_dia)} · falta abrir o AFD de ${fD(ontem).slice(0,5)}` :
       (!d.pt.fal.length && !d.pt.bf.length) ? `${fD(ontem).slice(0,5)}: sem falta e sem batida faltando` :
       `${fD(ontem).slice(0,5)}: ${[d.pt.fal.length?`${d.pt.fal.length} falta(s) (${d.pt.fal.join(', ')})`:'', d.pt.bf.length?`${d.pt.bf.length} batida(s) faltando (${d.pt.bf.join(', ')})`:''].filter(Boolean).join(' · ')} — justifique ou corrija na aba Ponto`,
@@ -197,7 +199,7 @@ async function cardChecklist(app){
   let fechado=false; try{ fechado=localStorage.getItem('metas_ck_fechado')==='1'; }catch(_){ }
   box.innerHTML=`<div class="card ck-card ${fechado?'ck-fechado':''}" style="margin-bottom:12px">
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="ck-tog" id="ckTog" aria-expanded="${!fechado}" title="Abrir ou fechar"><span class="ck-chev">▾</span><h2 style="margin:0;display:inline">📋 Importações de hoje</h2></button><span class="small ${pend?'':'muted'}" style="${pend?'color:var(--bad);font-weight:600':''}">${pend?`${pend} item(ns) para olhar`:'tudo em dia ✔'}</span><div class="sp"></div><button class="btn" id="bConf">🔎 Conferir</button>${botaoImportarVarios('bCk')}</div>
-    <div class="ck-corpo"><div class="tw" style="margin-top:8px"><table><tbody>${linhas.map(l=>`<tr><td style="width:24px">${l[0]}</td><td><b>${l[1]}</b><div class="small muted m-only">${realcaFalta(l[2])}</div></td><td class="small m-hide">${realcaFalta(l[2])}</td><td class="small muted m-hide">${esc(l[3])}</td></tr>`).join('')}</tbody></table></div>
+    <div class="ck-corpo">${fechados.length?`<div class="note small" style="margin-top:8px">${esc(textoFechados(fechados))}</div>`:''}<div class="tw" style="margin-top:8px"><table><tbody>${linhas.map(l=>`<tr><td style="width:24px">${l[0]}</td><td><b>${l[1]}</b><div class="small muted m-only">${realcaFalta(l[2])}</div></td><td class="small m-hide">${realcaFalta(l[2])}</td><td class="small muted m-hide">${esc(l[3])}</td></tr>`).join('')}</tbody></table></div>
     <p class="small muted" style="margin:6px 0 0">Pode selecionar todos os PDFs de uma vez: o site reconhece cada relatório, avisa se algum é repetido ou está com o período errado, e abre a conferência de um por um.</p></div></div>`;
   $('#ckTog').onclick=()=>{ const c=box.querySelector('.ck-card'); const f=!c.classList.contains('ck-fechado'); c.classList.toggle('ck-fechado',f); $('#ckTog').setAttribute('aria-expanded',String(!f)); try{ localStorage.setItem('metas_ck_fechado', f?'1':'0'); }catch(_){ } };
   ligarImportarVarios('bCk'); const bc=$('#bConf'); if(bc) bc.onclick=()=>mostrarConferencia(false);
@@ -396,15 +398,15 @@ async function conferencia(mes){
     const acc={}, emit={}; for(const x of A){ (acc[x.periodo_fim]=acc[x.periodo_fim]||{})[x.setor_id]=+x.venda||0; if(x.emit && (!emit[x.periodo_fim]||x.emit<emit[x.periodo_fim])) emit[x.periodo_fim]=x.emit; }
     const L=await todasLinhas(()=>S.sb.from('lancamentos').select('data,setor_id,venda').gte('data',pv.periodo_inicio).lte('data',pv.periodo_fim));
     const ld={}; for(const x of L) (ld[x.data]=ld[x.data]||{})[x.setor_id]=(+x.venda||0);
-    const antes=k=>isoOf(new Date(new Date(k+'T12:00:00').getTime()-864e5));
     for(const k of diasDoMes(mes).filter(k=>k>=pv.periodo_inicio && k<=pv.periodo_fim)){
-      const a=acc[k], b= k===pv.periodo_inicio ? {} : acc[antes(k)];
+      const a=acc[k], ant=vesperaCom(k, x=>!!acc[x]), b= k===pv.periodo_inicio ? {} : acc[ant];
+      if(!a && lojaFechada(k)) continue;
       if(!a || !b){ out.semRel.push(k); continue; }
       const sets=new Set([...Object.keys(a),...Object.keys(ld[k]||{})]); const difs=[];
       for(const sid of sets){ const rel=(a[sid]||0)-(b[sid]||0), lan=(ld[k]||{})[sid]||0, d=lan-rel; if(Math.abs(d)>=1) difs.push({setor:sid, dif:d}); }
-      if(difs.length) out.dias.push({dia:k, dif:difs.reduce((x,y)=>x+y.dif,0), setores:difs.sort((x,y)=>Math.abs(y.dif)-Math.abs(x.dif)), emit:emit[k], emitAnt:emit[antes(k)]});
+      if(difs.length) out.dias.push({dia:k, dif:difs.reduce((x,y)=>x+y.dif,0), setores:difs.sort((x,y)=>Math.abs(y.dif)-Math.abs(x.dif)), emit:emit[k], ant, emitAnt:emit[ant]});
     }
-    const R=new Set(); for(const d of out.dias){ R.add(d.dia); const a0=antes(d.dia); if(d.dia!==pv.periodo_inicio && d.emitAnt && d.emit && d.emitAnt<d.emit) R.add(a0); }
+    const R=new Set(); for(const d of out.dias){ R.add(d.dia); const a0=d.ant; if(d.dia!==pv.periodo_inicio && d.emitAnt && d.emit && d.emitAnt<d.emit) R.add(a0); }
     if(!out.dias.length) out.semRel.forEach(k=>R.add(k));
     out.recomendar=[...R].sort();
   }catch(_){ } }

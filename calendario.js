@@ -29,7 +29,7 @@ function ligarCal(el, abrir){
 /* dias do mês que têm o relatório de produtos do próprio dia (só do dia, ou acumulado do dia e da véspera) */
 function diasComRelatorio(rows, mes){
   const ini=mes+'-01', K=new Set(rows.map(r=>r.periodo_inicio+'|'+r.periodo_fim)), out=new Set();
-  for(const k of diasDoMes(mes)) if(K.has(k+'|'+k) || (k!==ini && K.has(ini+'|'+k) && K.has(ini+'|'+diaAnt(k)))) out.add(k);
+  for(const k of diasDoMes(mes)) if(K.has(k+'|'+k) || (k!==ini && K.has(ini+'|'+k) && K.has(ini+'|'+vesperaCom(k, x=>K.has(ini+'|'+x))))) out.add(k);
   return out;
 }
 /* quantos dias seguidos (com venda) o setor ficou sem perda antes do dia k */
@@ -66,6 +66,7 @@ function montarCalVendas(box, s, doc, opts={}){
   for(const d of s.daily){ if(d.k>fim || !(d.real>0)) continue; const w=new Date(d.k+'T12:00:00').getDay(); W[w].r+=d.real; W[w].m+=d.meta; W[w].n++; }
   const comP=W.map((x,w)=>({...x,w,p:x.m? x.r/x.m : null})).filter(x=>x.n&&x.p!=null), pior=comP.length? [...comP].sort((a,b)=>a.p-b.p)[0] : null;
   const cel=k=>{ const d=por[k]; if(!d) return null; const dd=+k.slice(8);
+    if(lojaFechada(k)) return `<div class="cal-c cal-vazio" title="loja fechada"><span class="cal-n">${dd}</span><span class="cal-p">🔒 <span class="d-inl">fechada</span></span></div>`;
     if(k>fim || !(d.real>0)) return `<div class="cal-c cal-vazio"><span class="cal-n">${dd}</span>${d.meta?`<span class="cal-p">meta <span class="d-inl">${curtoBR(d.meta)}</span><span class="m-inl">${kBR(d.meta)}</span></span>`:''}</div>`;
     const p=d.meta? d.real/d.meta : null;
     return `<button type="button" class="cal-c ${cor(p)}" data-dia="${k}" aria-expanded="false" title="${fD(k)}: vendeu ${brl0(d.real)}${p!=null?` (${pctBR(p,0)} da meta)`:''}"><span class="cal-n">${dd}</span><span class="cal-v"><span class="d-inl">${curtoBR(d.real)}</span><span class="m-inl">${kBR(d.real)}</span></span><span class="cal-p">${p!=null?pctBR(p,0):''}</span></button>`; };
@@ -98,7 +99,7 @@ function htmlSetoresDia(setores, k){
 function trocasDoDia(R, ini, k){
   const s=R.get(k+'|'+k); if(s) return { v:+s.custo||0, itens:(s.dados?.itens||[]).map(i=>({...i, tc:+i.tc||0, q:+i.q||0})) };
   if(k===ini) return null;
-  const a=R.get(ini+'|'+k), b=R.get(ini+'|'+diaAnt(k)); if(!a||!b) return null;
+  const a=R.get(ini+'|'+k), b=R.get(ini+'|'+vesperaCom(k, x=>R.has(ini+'|'+x))); if(!a||!b) return null;
   const m=new Map((b.dados?.itens||[]).map(i=>[String(i.c),i]));
   return { v:round2((+a.custo||0)-(+b.custo||0)), itens:(a.dados?.itens||[]).map(i=>{ const o=m.get(String(i.c)); return {...i, tc:round2((+i.tc||0)-(+o?.tc||0)), q:round2((+i.q||0)-(+o?.q||0))}; }) };
 }
@@ -111,7 +112,7 @@ async function cardTrocasDia(box, sid){
   const n=Object.keys(D).length;
   if(!n){ box.innerHTML=`<div class="card" style="margin-top:12px"><h2 style="margin:0">📅 Trocas dia a dia</h2><p class="small muted" style="margin:6px 0 0">Ainda não tem relatório de trocas neste mês. ${S.gerente?'Importe o relatório de trocas de cada dia (por exemplo, de 19/11 a 19/11): o site monta o calendário e soma no acumulado do mês.':'Assim que o gerente importar os relatórios de cada dia, o calendário aparece aqui.'}</p></div>`; return; }
   const mx=Math.max(0,...Object.values(D).map(x=>x.tipo==='junto'?x.v/x.n:x.v))||1, venda=k=>+(doc.dias?.[k]?.vendas?.[sid]||0);
-  const cel=k=>{ const x=D[k], dd=+k.slice(8); if(!x) return k<=fim? `<div class="cal-c cal-vazio" title="falta o relatório de trocas desse dia"><span class="cal-n">${dd}</span><span class="cal-p">sem rel.</span></div>` : null;
+  const cel=k=>{ const x=D[k], dd=+k.slice(8); if(!x && lojaFechada(k)) return `<div class="cal-c cal-vazio" title="loja fechada"><span class="cal-n">${dd}</span><span class="cal-p">🔒 <span class="d-inl">fechada</span></span></div>`; if(!x) return k<=fim? `<div class="cal-c cal-vazio" title="falta o relatório de trocas desse dia"><span class="cal-n">${dd}</span><span class="cal-p">sem rel.</span></div>` : null;
     if(x.tipo==='zero') return `<button type="button" class="cal-c" data-dia="${k}" aria-expanded="false" style="background:#fff" title="${fD(k)}: sem troca"><span class="cal-n">${dd}</span><span class="cal-v">R$ 0</span><span class="cal-p">sem troca</span></button>`;
     const vd=venda(k), vv=x.tipo==='junto'? x.v/x.n : x.v, a=vv>0? 0.12+0.6*vv/mx : 0;
     return `<button type="button" class="cal-c" data-dia="${k}" aria-expanded="false" style="background:${vv>0?`rgba(42,120,214,${a.toFixed(2)})`:'#fff'}${x.tipo==='junto'?';outline:1px dashed #2a78d6;outline-offset:-3px':''}" title="${fD(k)}: ${x.tipo==='junto'?`relatório junto de ${fD(x.de)} a ${fD(x.ate)}: ${brl0(x.v)}`:'trocas '+brl0(x.v)}"><span class="cal-n">${dd}</span><span class="cal-v">${x.tipo==='junto'?(k===x.ate?curtoBR(x.v):'⤵'):(x.v>0?curtoBR(x.v):'0')}</span><span class="cal-p">${x.tipo==='junto'?`${x.n} dias juntos`:(vd&&x.v>0?pctBR(x.v/vd,1):'')}</span></button>`; };
@@ -138,8 +139,9 @@ function somarTrocas(base, dia, sinal=1){ // sinal −1 tira (troca de um dia an
 // soma o relatório (de um dia ou de alguns dias seguidos) no acumulado do mês: 01 até o último dia
 async function acumularTrocasDia(rows, dia, iniPer){
   iniPer=iniPer||dia; const ini=dia.slice(0,8)+'01'; if(iniPer<=ini || iniPer.slice(0,7)!==dia.slice(0,7)) return 0;
-  const base=await q(S.sb.from('analise_trocas').select('setor_id,custo,venda,dados').eq('periodo_inicio',ini).eq('periodo_fim',diaAnt(iniPer)));
-  if(!base.length) return -2;
+  const ant=await vesperaAcumulado('analise_trocas', iniPer);
+  const base= ant? await q(S.sb.from('analise_trocas').select('setor_id,custo,venda,dados').eq('periodo_inicio',ini).eq('periodo_fim',ant)) : [];
+  if(ant && !base.length) return -2;
   const emitNovo=(rows.find(x=>x.dados?.emitido)||{}).dados?.emitido||null;
   try{ const ex=await q(S.sb.from('analise_trocas').select('setor_id,dados->>emitido,dados->>somado').eq('periodo_inicio',ini).eq('periodo_fim',dia));
     if(ex.length && ex.every(x=>x.somado!=='true') && ex.some(x=>x.emitido && (!emitNovo || x.emitido>=emitNovo))) return -1; }catch(_){ }

@@ -5,7 +5,7 @@
 
 function resumoOntemHtml(){
   if(!S.gerente) return '';
-  const ontem=ontemIso(), mesO=ontem.slice(0,7);
+  const ontem=ultimoDiaCobrado(), fechados=fechadosRecentes(), mesO=ontem.slice(0,7);
   // só no mês de ontem, ou no mês de hoje quando hoje é dia 1º (ontem foi o mês anterior)
   if(S.mes!==mesO && S.mes!==todayIso().slice(0,7)) return '';
   const doc=S.months[mesO];
@@ -32,10 +32,11 @@ function resumoOntemHtml(){
   const linha=s=>{ const vs=+(d.vendas?.[s.id])||0, ms=mDia*s.share;
     return `<div class="rs-set" data-rs="${s.id}" role="button" tabindex="0"><div class="t"><b>${esc(s.nome)}</b>${badge(s.pAte)}</div>
       <div class="small">${fechou?`Faltaram <b>${brl0(s.falta)}</b> para a meta`:`Falta <b>${brl0(s.gap)}</b> para o ritmo · precisa ${brl0(s.necDia)}/dia`}</div>
-      <div class="small muted">${ref===ontem?'Ontem':'No dia'}: ${vs?brl0(vs):'—'}${ms&&vs?` <span style="${cor(vs>=ms)}">(${varP(vs,ms)} da meta do dia)</span>`:''}</div></div>`; };
+      <div class="small muted">${ref===ontemIso()?'Ontem':'No dia'}: ${vs?brl0(vs):'—'}${ms&&vs?` <span style="${cor(vs>=ms)}">(${varP(vs,ms)} da meta do dia)</span>`:''}</div></div>`; };
 
-  const aviso = ref!==ontem && !avisoVendaAtivo() ? `<div class="note" style="margin:8px 0">A venda de ontem (${fDateL(ontem)}) ainda não foi lançada. Abaixo está o último dia lançado.</div>` : '';
-  return `<div class="card rs-ontem"><details open><summary style="cursor:pointer"><h2 style="display:inline;margin:0">☀️ ${ref===ontem?'Resumo de ontem':'Resumo do último dia lançado'}</h2> <span class="small muted">${fDateL(ref)}</span></summary>
+  const aviso = (fechados.length? `<div class="note" style="margin:8px 0">${esc(textoFechados(fechados))}</div>` : '')
+    + (ref!==ontem && !avisoVendaAtivo() ? `<div class="note" style="margin:8px 0">A venda de ${fechados.length?'':'ontem ('}${fDateL(ontem)}${fechados.length?'':')'} ainda não foi lançada. Abaixo está o último dia lançado.<div style="margin-top:8px">${botaoFechou(ontem)}</div></div>` : '');
+  return `<div class="card rs-ontem"><details open><summary style="cursor:pointer"><h2 style="display:inline;margin:0">☀️ ${ref===ontemIso()?'Resumo de ontem':ref===ontem?'Resumo do último dia de venda':'Resumo do último dia lançado'}</h2> <span class="small muted">${fDateL(ref)}</span></summary>
     ${aviso}
     <div class="rs-g">
       <div><div class="l">Venda do dia</div><div class="v">${brl0(vDia)}</div>

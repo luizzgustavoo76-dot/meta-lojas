@@ -27,9 +27,9 @@ function trocaDias(rows, ini, fim){
   for(const r of cum){ const k=r.periodo_fim; if(k<=prevK) continue;
     const de=diaDepois(prevK), v=round2((+r.custo||0)-(+prevR?.custo||0)), itens=prevR? trMenos(trItens(r),trItens(prevR)) : trItens(r);
     if(de===k) D[k]= (Math.abs(v)<0.01 && !itens.some(i=>i.tc>0.009))? {tipo:'zero', v:0, itens:[], de, ate:k} : {tipo:'dia', v, itens, de, ate:k};
-    else if(Math.abs(v)<0.01 && !itens.some(i=>i.tc>0.009)){ for(let d=de; d<=k; d=diaDepois(d)) D[d]={tipo:'zero', v:0, itens:[], de, ate:k}; }
+    else if(Math.abs(v)<0.01 && !itens.some(i=>i.tc>0.009)){ for(let d=de; d<=k; d=diaDepois(d)) if(!lojaFechada(d)) D[d]={tipo:'zero', v:0, itens:[], de, ate:k}; }
     else { let resto=v, rIts=itens; const sem=[];
-      for(let d=de; d<=k; d=diaDepois(d)){ const u=unico.get(d); if(u){ D[d]={tipo:'dia', v:+u.custo||0, itens:trItens(u), de:d, ate:d}; resto=round2(resto-(+u.custo||0)); rIts=trMenos(rIts,trItens(u)); } else sem.push(d); }
+      for(let d=de; d<=k; d=diaDepois(d)){ const u=unico.get(d); if(u){ D[d]={tipo:'dia', v:+u.custo||0, itens:trItens(u), de:d, ate:d}; resto=round2(resto-(+u.custo||0)); rIts=trMenos(rIts,trItens(u)); } else if(!lojaFechada(d)) sem.push(d); }
       if(sem.length===1) D[sem[0]]={tipo:'dia', v:resto, itens:rIts, de:sem[0], ate:sem[0]};
       else if(sem.length && Math.abs(resto)<0.01) for(const d of sem) D[d]={tipo:'zero', v:0, itens:[], de:sem[0], ate:sem[sem.length-1]};
       else for(const d of sem) D[d]={tipo:'junto', v:resto, itens:rIts, de:sem[0], ate:sem[sem.length-1], n:sem.length}; }

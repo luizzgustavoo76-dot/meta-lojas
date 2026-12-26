@@ -63,12 +63,12 @@ async function calcularAlertas(forcar){
     else if(zeros>=3 && comPerda>=3) add('medio','perda',s.id,`${s.nome}: ${zeros} dias sem lançar perda`,`desde ${fD(de)} · confira se a perda está sendo lançada todo dia`,'per');
   }
   // 1c) falta o relatório de perdas dos últimos dias
-  for(const r of P){ if(!S.cutoff || r.periodo_fim>=S.cutoff) continue; const a=diaSeg(r.periodo_fim);
+  for(const r of P){ if(!S.cutoff || r.periodo_fim>=S.cutoff) continue; const a=abertoDesde(diaSeg(r.periodo_fim), S.cutoff);
     add('medio','perda',r.setor_id,`${nomeSetor(r.setor_id)}: falta o relatório de perdas ${a===S.cutoff?'de '+fD(a):`de ${fD(a)} a ${fD(S.cutoff)}`}`,`o último relatório importado vai até ${fD(r.periodo_fim)} e a venda já está lançada até ${fD(S.cutoff)}. Importe o relatório só do dia: o site soma no mês e mostra os produtos de cada dia.`,'per'); }
 
   // 1d) falta o relatório de trocas dos últimos dias
   if(S.cutoff){ const tUlt=Object.fromEntries(T.map(r=>[r.setor_id,r.periodo_fim])), lista=[];
-    for(const sid of (typeof SETORES_TROCA!=='undefined'? SETORES_TROCA : [])){ if(!pode(sid) || !doc.setores.some(x=>x.id===sid)) continue; const f=tUlt[sid]; if(f && f>=S.cutoff) continue; lista.push({sid, de: f? diaSeg(f) : ini}); }
+    for(const sid of (typeof SETORES_TROCA!=='undefined'? SETORES_TROCA : [])){ if(!pode(sid) || !doc.setores.some(x=>x.id===sid)) continue; const f=tUlt[sid]; if(f && f>=S.cutoff) continue; lista.push({sid, de: abertoDesde(f? diaSeg(f) : ini, S.cutoff)}); }
     const per=x=>x.de===S.cutoff? 'de '+fD(S.cutoff) : `de ${fD(x.de)} a ${fD(S.cutoff)}`;
     if(lista.length>1 && S.gerente){ const mesmo=lista.every(x=>x.de===lista[0].de);
       add('medio','troca',lista[0].sid,`Falta o relatório de trocas ${mesmo? per(lista[0]) : 'dos últimos dias'}`,`${lista.length} setor(es) sem trocas importadas até ${fD(S.cutoff)}, dia em que a venda já está lançada. Importe o relatório de trocas (pode ser só do dia): o site soma no mês.`,'trc', mesmo? [lista.map(x=>nomeSetor(x.sid)).join(', ')] : lista.map(x=>`${nomeSetor(x.sid)}: ${per(x)}`)); }

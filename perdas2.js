@@ -21,9 +21,9 @@ function somarPerdas(base, dia, sinal=1){ // sinal −1 tira (troca de um dia an
 }
 async function acumularPerdasDia(rows, dia){
   const ini=dia.slice(0,8)+'01'; if(dia===ini) return 0;
-  const ant=isoOf(new Date(new Date(dia+'T12:00:00').getTime()-864e5));
-  const base=await q(S.sb.from('analise_perdas').select('setor_id,valor,dados,arquivo_nome').eq('periodo_inicio',ini).eq('periodo_fim',ant));
-  if(!base.length) return 0;
+  const ant=await vesperaAcumulado('analise_perdas', dia); // pula os dias de loja fechada
+  const base= !ant? [] : await q(S.sb.from('analise_perdas').select('setor_id,valor,dados,arquivo_nome').eq('periodo_inicio',ini).eq('periodo_fim',ant));
+  if(ant && !base.length) return 0;
   const emitNovo=(rows.find(x=>x.dados?.emitido)||{}).dados?.emitido||null;
   try{ const ex=await q(S.sb.from('analise_perdas').select('setor_id,dados->>emitido,dados->>somado').eq('periodo_inicio',ini).eq('periodo_fim',dia));
     if(ex.length && ex.every(x=>x.somado!=='true') && ex.some(x=>x.emitido && (!emitNovo || x.emitido>=emitNovo))) return -1; }catch(_){ }
@@ -177,13 +177,13 @@ async function abrirDiaPerda(box, d, sid){
 const _itDia={};
 async function itensPerdaDoDia(sid, dia){
   const k=sid+'|'+dia; if(k in _itDia) return _itDia[k];
-  const ini=dia.slice(0,8)+'01', ant=isoOf(new Date(new Date(dia+'T12:00:00').getTime()-864e5));
-  const R=await q(S.sb.from('analise_perdas').select('periodo_inicio,periodo_fim,dados').eq('setor_id',sid).in('periodo_fim',[dia,ant]).in('periodo_inicio',[dia,ini]));
+  const ini=dia.slice(0,8)+'01', ant0=abertoAte(diaAnt(dia));
+  const R=await q(S.sb.from('analise_perdas').select('periodo_inicio,periodo_fim,dados').eq('setor_id',sid).gte('periodo_fim',ant0).lte('periodo_fim',dia).in('periodo_inicio',[dia,ini]));
   const itens=r=>(r?.dados?.secoes||[]).flatMap(s=>s.itens||[]);
   const so=R.find(r=>r.periodo_inicio===dia && r.periodo_fim===dia);
   let out=null;
   if(so) out=itens(so).map(i=>({...i, val:+i.val||0, q:+i.q||0}));
-  else { const a=R.find(r=>r.periodo_inicio===ini && r.periodo_fim===dia), b=R.find(r=>r.periodo_inicio===ini && r.periodo_fim===ant);
+  else { const a=R.find(r=>r.periodo_inicio===ini && r.periodo_fim===dia), b=R.find(r=>r.periodo_inicio===ini && r.periodo_fim===vesperaCom(dia, k=>R.some(z=>z.periodo_inicio===ini && z.periodo_fim===k)));
     if(a && b){ const m=new Map(itens(b).map(i=>[String(i.c),i]));
       out=itens(a).map(i=>{ const o=m.get(String(i.c)); return {...i, val:round2((+i.val||0)-(+o?.val||0)), q:round2((+i.q||0)-(+o?.q||0))}; }); } }
   return _itDia[k]=out;

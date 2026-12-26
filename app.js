@@ -65,8 +65,8 @@ function calc(doc, cutoff){
   loja.pAte = loja.metaAte? loja.real/loja.metaAte : null;
   loja.pMes = loja.metaMes? loja.real/loja.metaMes : null;
   loja.proj = loja.pAte!=null ? loja.real + metaRest*loja.pAte : null;
-  loja.diasRest = restantes.length; loja.metaRest = metaRest;
-  loja.necDia = restantes.length? loja.falta/restantes.length : 0;
+  loja.diasRest = restantes.filter(k=>!lojaFechada(k,doc)).length; loja.metaRest = metaRest; // só dias de loja aberta
+  loja.necDia = loja.diasRest? loja.falta/loja.diasRest : 0;
   loja.fatorNec = metaRest? loja.falta/metaRest : null; // quanto da meta restante precisa vender
   loja.pPerda = loja.real? loja.perda/loja.real : null;
   const proxDia = (hoje>=dias[0] && hoje<=dias[dias.length-1]) ? hoje : (restantes[0]||null);
@@ -484,10 +484,10 @@ async function renderBalancosSetor(box, s, doc){
 /* ---------- LANÇAR ---------- */
 function renderLancar(app, doc){
   const dias=diasDoMes(doc.mes);
-  if(!S.lancData || !S.lancData.startsWith(doc.mes)){ const lst=lastDataDay(doc); S.lancData = lst ? dias[Math.min(dias.indexOf(lst)+1,dias.length-1)] : dias[0]; }
+  if(!S.lancData || !S.lancData.startsWith(doc.mes)){ const lst=lastDataDay(doc); S.lancData = abertoDesde(lst ? dias[Math.min(dias.indexOf(lst)+1,dias.length-1)] : dias[0], dias[dias.length-1]); }
   const k=S.lancData; const d=doc.dias?.[k]||{};
   const nSet=doc.setores.length;
-  const chip = x => { const dd=doc.dias?.[x]; const n=dd?.vendas?Object.keys(dd.vendas).filter(i=>dd.vendas[i]).length:0; const cls = n>=nSet?'full':(n||dd?.total)?'part':''; const fut = x>todayIso()?'fut':''; return `<div class="dchip ${cls} ${fut} ${x===k?'sel':''} ${S.datas?.has(x)?'esp':''}" data-d="${x}" title="${esc(S.datas?.get(x)?.nome||'')}">${DSEM[pDate(x).getDay()]}<b>${x.slice(8)}</b></div>`; };
+  const chip = x => { const dd=doc.dias?.[x]; const n=dd?.vendas?Object.keys(dd.vendas).filter(i=>dd.vendas[i]).length:0; const cls = n>=nSet?'full':(n||dd?.total)?'part':''; const fut = x>todayIso()?'fut':'', fec=lojaFechada(x,doc); return `<div class="dchip ${cls} ${fut} ${fec?'fec':''} ${x===k?'sel':''} ${S.datas?.has(x)?'esp':''}" data-d="${x}" title="${esc([S.datas?.get(x)?.nome, fec?'loja fechada':''].filter(Boolean).join(' · '))}">${fec?'🔒 ':''}${DSEM[pDate(x).getDay()]}<b>${x.slice(8)}</b></div>`; };
   const aiOk = false;
   app.innerHTML = `
   <h1>Lançar vendas</h1><p class="sub">Importe o relatório de vendas (Excel, CSV ou PDF), cole o texto ou digite os valores. Tudo é conferido antes de salvar.${S.gerente?'':' Você lança apenas: <b>'+esc(doc.setores.map(x=>x.nome).join(', '))+'</b>.'}</p>
@@ -504,6 +504,7 @@ function renderLancar(app, doc){
 
   <div class="card" style="margin-top:12px">
     <div class="row" style="margin-bottom:10px"><h2 style="margin:0">${fDateL(k)} · meta ${S.gerente?'da loja':'dos seus setores'} ${brl0(d.meta)}</h2><div class="sp"></div><span id="lTot" class="num" style="font-size:20px;font-weight:700"></span></div>
+    ${faixaFechado(k,doc)}
     <div class="tw"><table id="tLanc"><thead><tr><th>Setor</th><th class="n">Meta do dia</th><th class="n" style="width:170px">Venda (R$)</th><th class="hm" style="width:110px">% meta</th><th class="n" style="width:150px">Perda (R$)</th></tr></thead>
     <tbody>${doc.setores.map(s=>{const sm=(+d.meta||0)*(s.meta/(doc.metaLoja||1)); return `<tr><td><b>${esc(s.nome)}</b></td><td class="n">${brl0(sm)}</td><td><input class="in" inputmode="decimal" data-v="${s.id}" value="${d.vendas?.[s.id]!=null?nf(d.vendas[s.id]):''}" placeholder="0,00"></td><td class="hm" data-p="${s.id}" data-m="${sm}"></td><td><input class="in" inputmode="decimal" data-l="${s.id}" value="${d.perdas?.[s.id]!=null?nf(d.perdas[s.id]):''}" placeholder="0,00"></td></tr>`;}).join('')}</tbody>
     </table></div>
@@ -709,7 +710,7 @@ function bindNovoMes(host, doc){
       const w=[0,0,0,0,0,0,0], c=[0,0,0,0,0,0,0];
       for(const [k,d] of Object.entries(base.dias||{})){ if(!d.meta) continue; const wd=pDate(k).getDay(); w[wd]+=d.meta; c[wd]++; }
       const avg=w.map((x,i)=>c[i]?x/c[i]:1);
-      const ds=diasDoMes(mes); const pesos=ds.map(k=>avg[pDate(k).getDay()]); const tp=sum(pesos);
+      const ds=diasDoMes(mes); const pesos=ds.map(k=>feriadoFechado(k)? 0 : avg[pDate(k).getDay()]); const tp=sum(pesos);
       const dias={}; let acc=0; ds.forEach((k,i)=>{ let v=Math.round(pesos[i]/tp*meta/1000)*1000; if(i===ds.length-1) v=meta-acc; acc+=v; dias[k]={meta:v}; });
       const nd={mes, metaLoja:meta, setores, dias, diarias:{orcamento:doc?.diarias?.orcamento||0, lancamentos:[]}};
       S.mes=mes; S.cutoff=null; S.lancData=null; saveDoc(nd, `${mesLabel(mes)} criado ✔ — revise as metas diárias`, {soMetas:true});
@@ -1341,7 +1342,7 @@ async function iniciarSessao(){
     if(!p.length){ await S.sb.auth.signOut({scope:'local'}); return telaLogin('Seu usuário ainda não foi liberado pelo gerente.'); }
     S.perfil=p[0]; S.gerente=S.gerenteReal=S.perfil.papel==='gerente'; S.preview=null;
     S.setoresAll=await q(S.sb.from('setores').select('*').order('ordem'));
-    await carregarDatas();
+    await carregarDatas(); await carregarFechados();
     await carregarListaMeses();
     const cur=todayIso().slice(0,7); S.mes = S.mesList.includes(cur)?cur:(S.mesList[S.mesList.length-1]||null);
     if(S.mes) await carregarMes(S.mes);
@@ -1500,7 +1501,7 @@ function alertasPainel(doc, loja, setores, soSetor){
   if(S.gerente && !soSetor){
     const faltando=[], incompletos=[];
     for(const k of dias){ if(k>=hoje) break; const d=doc.dias?.[k]||{}; const n=d.vendas?Object.keys(d.vendas).filter(i=>d.vendas[i]).length:0;
-      if(!n && !(+d.total>0)) faltando.push(k); else if(n<doc.setores.length) incompletos.push(k); }
+      if(!n && !(+d.total>0)){ if(!lojaFechada(k,doc)) faltando.push(k); } else if(n<doc.setores.length) incompletos.push(k); }
     if(faltando.length) itens.push({t:'bad', h:`${faltando.length} dia(s) sem lançamento`, d:faltando.map(k=>`<a href="#lancar" data-dia="${k}" class="badge b-bad">${fDateL(k)}</a>`).join(' ')});
     if(incompletos.length) itens.push({t:'warn', h:`${incompletos.length} dia(s) com lançamento incompleto`, d:incompletos.map(k=>{ const dd=doc.dias[k]; const n=dd.vendas?Object.keys(dd.vendas).length:0; return `<a href="#lancar" data-dia="${k}" class="badge b-warn" title="${n?n+' de '+doc.setores.length+' setores':'só o total do caixa'}">${fDateL(k)} · ${n?n+'/'+doc.setores.length+' setores':'só caixa'}</a>`; }).join(' ')});
   }

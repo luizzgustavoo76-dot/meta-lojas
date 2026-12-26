@@ -517,9 +517,9 @@ function somarDados(base, dia, sinal=1){
 }
 async function acumularDia(rows, dia, tabela='analise_vendas'){
   const ini=dia.slice(0,8)+'01'; if(dia===ini) return 0;
-  const ant=isoOf(new Date(new Date(dia+'T12:00:00').getTime()-864e5));
-  const base=await q(S.sb.from(tabela).select('setor_id,venda,dados,relatorio_id').eq('periodo_inicio',ini).eq('periodo_fim',ant));
-  if(!base.length) return 0;
+  const ant=await vesperaAcumulado(tabela, dia); // pula os dias de loja fechada
+  const base= !ant? [] : await q(S.sb.from(tabela).select('setor_id,venda,dados,relatorio_id').eq('periodo_inicio',ini).eq('periodo_fim',ant));
+  if(ant && !base.length) return 0;
   // já existe um relatório de verdade (não somado) desse mesmo período, tirado no mesmo dia ou depois: ele vale mais que a soma — mantém
   const emitNovo=(rows.find(x=>x.dados?.emitido)||{}).dados?.emitido||null;
   try{ const ex=await q(S.sb.from(tabela).select('setor_id,dados->>emitido,dados->>somado').eq('periodo_inicio',ini).eq('periodo_fim',dia));
@@ -579,11 +579,12 @@ async function propagarAcumulado(tabela, ini, dia, antigos, novos){
 /* aviso na tela de importação: o dia (ou o acumulado 01..dia) já entrou no acumulado do mês? */
 async function infoJaImportado(tabela, ini, fim){
   const mIni=fim.slice(0,8)+'01'; const umDia=ini===fim; if(!umDia && ini!==mIni) return null;
-  let xs=[]; try{ xs=await q(S.sb.from(tabela).select('setor_id,venda,periodo_fim,somado:dados->>somado').eq('periodo_inicio',mIni).gte('periodo_fim',fim===mIni?fim:diaAntIso(fim)).lte('periodo_fim',fimDoMes(fim.slice(0,7)))); }catch(_){ return null; }
+  let xs=[]; try{ xs=await q(S.sb.from(tabela).select('setor_id,venda,periodo_fim,somado:dados->>somado').eq('periodo_inicio',mIni).gte('periodo_fim',fim===mIni?fim:abertoAte(diaAntIso(fim))).lte('periodo_fim',fimDoMes(fim.slice(0,7)))); }catch(_){ return null; }
   const naD=xs.filter(x=>x.periodo_fim===fim); if(!naD.length) return null;
   const soma=l=>round2(l.reduce((a,x)=>a+(+x.venda||0),0));
   const ultimo=xs.reduce((a,x)=>x.periodo_fim>a?x.periodo_fim:a, fim);
-  const antigo = umDia && fim!==mIni ? round2(soma(naD)-soma(xs.filter(x=>x.periodo_fim===diaAntIso(fim)))) : soma(naD);
+  const vespera=vesperaCom(fim, k=>xs.some(x=>x.periodo_fim===k));
+  const antigo = umDia && fim!==mIni ? round2(soma(naD)-soma(xs.filter(x=>x.periodo_fim===vespera))) : soma(naD);
   return { umDia, ultimo, antigo, real: umDia && fim!==mIni && naD.every(x=>x.somado!=='true') };
 }
 
