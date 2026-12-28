@@ -1,5 +1,5 @@
 /* ===================== Aviso da meta do dia no celular =====================
-   Botão 🔔 no topo. Quem liga recebe todo dia de manhã a meta do dia dos seus setores e quanto falta no mês.
+   Botão 🔔 no topo. Quem liga recebe todo dia às 8h30 o resumo de ontem e a meta do dia dos seus setores e quanto falta no mês.
    O aparelho fica guardado em push_inscricoes (só o próprio usuário vê e apaga o dele). A chave pública vem da
    função aviso-meta do Supabase. No iPhone só funciona com o Metas instalado na tela de início. */
 const AV_OK = () => 'serviceWorker' in navigator;
@@ -19,7 +19,7 @@ async function avLigar(){
   const j=sub.toJSON();
   const { error } = await S.sb.from('push_inscricoes').upsert({ user_id:S.user.id, endpoint:j.endpoint, p256dh:j.keys.p256dh, auth:j.keys.auth, aparelho:navigator.userAgent.slice(0,120) }, { onConflict:'endpoint' });
   if(error){ await sub.unsubscribe().catch(()=>{}); return toast('Não consegui ligar o aviso: '+error.message); }
-  toast('Aviso ligado ✔ Todo dia de manhã chega a meta do dia dos seus setores.'); avBotao();
+  toast('Aviso ligado ✔ Todo dia às 8h30 chega o resumo de ontem e a meta do dia dos seus setores.'); avBotao();
 }
 async function avDesligar(){
   const sub=await avInscricao(); if(sub){ await S.sb.from('push_inscricoes').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe().catch(()=>{}); }

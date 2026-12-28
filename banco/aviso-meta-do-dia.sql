@@ -32,9 +32,9 @@ $$;
 revoke all on function public.aviso_meta_cron_ok(text) from public, anon, authenticated;
 grant execute on function public.aviso_meta_cron_ok(text) to service_role;
 
--- 3) Todo dia às 7h30 de Brasília (10h30 UTC).
+-- 3) Todo dia às 8h30 de Brasília (11h30 UTC).
 select cron.unschedule('aviso-meta-do-dia') where exists (select 1 from cron.job where jobname = 'aviso-meta-do-dia');
-select cron.schedule('aviso-meta-do-dia', '30 10 * * *', $c$
+select cron.schedule('aviso-meta-do-dia', '30 11 * * *', $c$
   select net.http_post(
     url := 'https://chjderobmzdsumulxdwd.supabase.co/functions/v1/aviso-meta',
     headers := jsonb_build_object('Content-Type', 'application/json',
