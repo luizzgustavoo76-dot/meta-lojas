@@ -1258,6 +1258,7 @@ function montarCabecalho(){
   $('#userBox').innerHTML=`<button id="bAtualizar" title="Buscar os números mais recentes">🔄</button><button id="bConta" title="Minha conta e administração">👤 ${esc((S.perfil.nome||S.user.email).split(' ')[0])}</button>`; $('#userBox').classList.remove('hide');
   $('#bConta').onclick=()=>{ location.hash='#conta'; };
   montarBnav(); try{ botaoBusca(); }catch(_){ }
+  try{ avBotao(); }catch(_){ }
   $('#bAtualizar').onclick=()=>atualizarDados(true);
 }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && S.sb && S.user){ try{ S.sb.auth.startAutoRefresh?.(); tokenValido(false).catch(()=>{}); }catch(_){} } });
