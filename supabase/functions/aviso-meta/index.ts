@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
     sb.from('dias').select('meta').eq('data', dia).maybeSingle(),
     sb.from('metas_setor').select('setor_id,meta').eq('mes', mes),
     sb.from('setores').select('id,nome'),
-    sb.from('lancamentos').select('setor_id,venda').gte('data', mes + '-01').lt('data', dia),
+    sb.from('lancamentos').select('setor_id,venda').gte('data', mes + '-01').lt('data', dia).limit(10000),
     sb.from('perfis').select('id,nome,papel,setores'),
     sb.from('push_inscricoes').select('endpoint,user_id,p256dh,auth'),
   ]);
