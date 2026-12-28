@@ -1,17 +1,21 @@
 /* ===================== Aviso da meta do dia no celular =====================
    Botão 🔔 no topo. Quem liga recebe todo dia de manhã a meta do dia dos seus setores e quanto falta no mês.
-   O aparelho fica guardado em push_inscricoes (só o próprio usuário vê e apaga o dele). Sem a chave pública
-   (METAS_CONFIG.vapidPublic) o botão não aparece. No iPhone só funciona com o Metas instalado na tela de início. */
-const AV_OK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!(window.METAS_CONFIG||{}).vapidPublic;
+   O aparelho fica guardado em push_inscricoes (só o próprio usuário vê e apaga o dele). A chave pública vem da
+   função aviso-meta do Supabase. No iPhone só funciona com o Metas instalado na tela de início. */
+const AV_OK = () => 'serviceWorker' in navigator;
+const avPush = () => 'PushManager' in window && 'Notification' in window;
+let avPub = null;
+async function avChavePublica(){ if(avPub) return avPub; const r=await fetch(METAS_CONFIG.url+'/functions/v1/aviso-meta?chave=1'); const j=await r.json(); if(!j.publica) throw new Error('sem chave'); return (avPub=j.publica); }
 const avIphoneSemApp = () => /iPhone|iPad/.test(navigator.userAgent) && !(window.navigator.standalone || matchMedia('(display-mode: standalone)').matches);
 function avChave(b64){ const p='='.repeat((4-b64.length%4)%4), s=atob((b64+p).replace(/-/g,'+').replace(/_/g,'/')); return Uint8Array.from([...s].map(c=>c.charCodeAt(0))); }
-async function avInscricao(){ const r=await navigator.serviceWorker.ready; return r.pushManager.getSubscription(); }
+async function avInscricao(){ if(!avPush()) return null; const r=await navigator.serviceWorker.ready; return r.pushManager.getSubscription(); }
 async function avLigar(){
   if(avIphoneSemApp()) return toast('No iPhone, primeiro instale o Metas: Compartilhar → Adicionar à Tela de Início. Depois abra por lá e ligue o aviso.');
+  if(!avPush()) return toast('Este navegador não recebe avisos. Use o Chrome no Android ou o Metas instalado no iPhone.');
   const perm = await Notification.requestPermission();
   if(perm!=='granted') return toast('O celular não deixou mandar avisos. Libere as notificações do Metas nos ajustes do navegador.');
   const r=await navigator.serviceWorker.ready;
-  const sub=await r.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:avChave(METAS_CONFIG.vapidPublic) });
+  const sub=await r.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:avChave(await avChavePublica()) });
   const j=sub.toJSON();
   const { error } = await S.sb.from('push_inscricoes').upsert({ user_id:S.user.id, endpoint:j.endpoint, p256dh:j.keys.p256dh, auth:j.keys.auth, aparelho:navigator.userAgent.slice(0,120) }, { onConflict:'endpoint' });
   if(error){ await sub.unsubscribe().catch(()=>{}); return toast('Não consegui ligar o aviso: '+error.message); }
